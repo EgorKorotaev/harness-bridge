@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv*/
+*.sqlite*
+*.ogg
+*.wav
+.env*
+.local/
+.scratch/
+target/
+dist/
+build/
+.ruff_cache/
+.pytest_cache/

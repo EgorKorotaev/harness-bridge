@@ -1,0 +1,348 @@
+"""One property sheet for drafts and existing sessions."""
+
+import queue
+import subprocess
+from pathlib import Path
+
+import catalog
+import channels
+from catalog import ROOT, register, safe, visible
+from clients import Offline
+from dialog_state import label, recent, touch
+from store import uid
+from voice import MODES, VOICES
+
+RIGHTS = {"base": "Базовый", "auto": "В пределах проекта", "full": "Полный"}
+H = {"codex": "Codex", "opencode": "OpenCode"}
+WARN = "⚠️ Полный доступ\nАгент сможет выполнять команды и изменять файлы за пределами проекта без отдельных подтверждений. Ты принимаешь ответственность за последствия?"
+CLOSE = ("Закрыть", "close")
+
+
+def defaults(s, h, row=None):
+    if not row:
+        row = next((x for x in recent(s) if x["h"] == h and x["touched"]), None)
+    return {
+        "h": h,
+        "path": row["path"] if row else str(ROOT),
+        "model": row["model"] if row else "",
+        "mode": "base",
+        "voice": s.get("voice:" + row["sid"]) if row else None,
+        "clean": s.get("auto_clean:" + row["sid"]) if row else None,
+        "rev": uid(),
+    }
+
+
+def proposals(app):
+    lines = ["＋ Новый диалог"]
+    keys = []
+    for h, title in H.items():
+        d = app.s.get("draft:" + h)
+        option = d or defaults(app.s, h)
+        info = (
+            f"{Path(option['path']).name} · {option['model'] or 'Выбери модель'}"
+            if visible(app.s, "", option["path"])
+            else "Выбери проект"
+        )
+        lines.append(f"{title} · {info}")
+        keys.append((("✏️ Продолжить · " if d else "") + title, "sheet", h))
+    return app.say("\n\n".join(lines), keys + [CLOSE], menu=True)
+
+
+def options(h):
+    try:
+        return dict(catalog.models(h))
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        OSError,
+        Offline,
+        subprocess.TimeoutExpired,
+        queue.Empty,
+    ):
+        return {}
+
+
+def split(d):
+    model, _, variant = d["model"].partition(" · ")
+    return model, variant
+
+
+def check(s, d):
+    if not visible(s, "", d["path"]):
+        return "Выбери доступный проект."
+    model, variant = split(d)
+    choices = options(d["h"])
+    if model not in choices or (variant and variant not in choices[model]):
+        return "Проверь доступность модели и варианта."
+    return ""
+
+
+def create(app, d, target=None):
+    from dialogs import cover
+
+    s = app.s
+    problem = check(s, d)
+    if problem:
+        if target:
+            return sheet(app, target, notice=problem)
+        return app.say(problem, [("Новый диалог", "new_menu"), CLOSE], menu=True)
+    sid = "new-" + uid()
+    register(s, (sid, d["h"], d["path"], d["model"], "Новый диалог", s.now()))
+    for key in ("voice", "auto_clean"):
+        s.put(key + ":" + sid, d["voice" if key == "voice" else "clean"])
+    if d["mode"] != "base":
+        app.setmode(sid, d["mode"], 0)
+    if target:
+        s.put("draft:" + target, None)
+    touch(s, sid, False)
+    if app.edit:
+        app.finish_menu("Диалог создан")
+    return cover(app, sid)
+
+
+def config(app, target):
+    s = app.s
+    if target in H:
+        d = s.get("draft:" + target)
+        if not d:
+            d = defaults(s, target)
+            s.put("draft:" + target, d)
+        return d
+    r = app.session(target)
+    if not r or not visible(s, target, r["path"]):
+        return None
+    return dict(
+        r,
+        voice=s.get("voice:" + target),
+        clean=s.get("auto_clean:" + target),
+        rev=s.get("prop_rev:" + target, 0),
+    )
+
+
+def sheet(app, target, field="", page=0, query="", notice=""):
+    d = config(app, target)
+    if not d:
+        return app.say("Диалог недоступен.", menu=True)
+    s = app.s
+    draft = target in H
+    h = d["h"]
+    head = "＋ " + H[h] if draft else "⚙ " + label(s, d) + "\n" + safe(d["title"])[:110]
+    rev = d["rev"]
+
+    def pick(title, k, v):
+        return (title, "property", target, rev, k, v)
+
+    def tab(title, f):
+        return (title, "sheet", target, f)
+
+    back = tab("‹ Настройки", "")
+    model, variant = split(d)
+    lines = [head]
+    if notice:
+        lines.append(notice)
+    keys = []
+    if field == "path" and draft:
+        try:
+            root = catalog.project(query or d["path"])
+            if not visible(s, "", str(root)):
+                root = ROOT
+        except (ValueError, OSError):
+            root = ROOT
+        lines.append("📂 " + str(root.relative_to(ROOT)))
+        dirs = [
+            (p.name, "sheet", target, "path", 0, str(p))
+            for p in sorted(root.iterdir())
+            if not p.name.startswith(".") and visible(s, "", str(p))
+        ]
+        keys = [pick("Выбрать эту папку", "path", str(root))]
+        if root != ROOT:
+            keys.append(("↑ На уровень выше", "sheet", target, "path", 0, str(root.parent)))
+        keys += dirs[page * 6 : page * 6 + 6]
+        nav = [
+            (t, "sheet", target, "path", n, str(root))
+            for t, n in (("←", page - 1), ("→", page + 1))
+            if 0 <= n * 6 < len(dirs)
+        ]
+        if nav:
+            keys.append(nav)
+    elif field in ("model", "variant"):
+        choices = options(h)
+        if field == "model":
+            names = list(choices)
+            if h == "opencode":
+                names = catalog.ranked_models(s, names)
+            names = [n for n in names if all(t in n.casefold() for t in query.casefold().split())]
+            lines.append("Модель · " + str(len(names)) + "\nПоиск — ответь на карточку текстом")
+            for n, name in enumerate(names[page * 6 : page * 6 + 6], 1):
+                lines.append(f"{n}. {safe(name)[:160]}")
+            nums = [
+                pick(str(i + 1), "model", name)
+                for i, name in enumerate(names[page * 6 : page * 6 + 6])
+            ]
+            keys = [nums] if nums else []
+            nav = [
+                (t, "sheet", target, "model", n, query)
+                for t, n in (("←", page - 1), ("→", page + 1))
+                if 0 <= n * 6 < len(names)
+            ]
+            if nav:
+                keys.append(nav)
+            keys.append(tab("Обновить список", "model"))
+        else:
+            lines.append(model)
+            keys = [pick(v or "По умолчанию", "variant", v) for v in ["", *choices.get(model, [])]]
+    elif field == "voice":
+        keys = [pick("Как в общих настройках", "voice", None)] + [
+            pick(v, "voice", k) for k, v in MODES.items()
+        ]
+    elif field == "clean":
+        keys = [
+            pick("Как в общих настройках", "clean", None),
+            pick("Оставлять два обмена", "clean", app.owner),
+            pick("Не очищать", "clean", False),
+        ]
+    elif field == "access":
+        lines.append(
+            "Сейчас · "
+            + RIGHTS[d["mode"]]
+            + "\nПовышение до завершения диалога или отзыва. Ограничения клиента сохраняются."
+        )
+        keys = [pick(v, "mode", k) for k, v in RIGHTS.items()]
+    else:
+        if draft and not notice:
+            problem = check(s, d)
+            if problem:
+                lines.append(problem)
+        if not draft and app.active(target):
+            lines.append("Ход выполняется. Новая модель и вариант — со следующего запроса.")
+        if draft:
+            keys.append(
+                tab(
+                    "📂 " + (Path(d["path"]).name if visible(s, "", d["path"]) else "Выбери папку"),
+                    "path",
+                )
+            )
+        lines.append(safe(d["model"]) or "Модель не выбрана")
+        voice = d["voice"] or s.get("voice", "both")
+        clean = d["clean"] if d["clean"] is not None else s.get("global_clean")
+        keys += [
+            tab("🧠 " + (model.split("/")[-1] or "Модель"), "model"),
+            tab("⚙ " + (variant or "По умолчанию"), "variant"),
+            tab("🔑 " + RIGHTS[d["mode"]], "access"),
+            tab("🎙 " + MODES[voice], "voice"),
+            tab("🧹 " + ("Два обмена" if clean else "Без автоочистки"), "clean"),
+        ]
+        if draft:
+            keys.extend(
+                [
+                    pick("＋ Создать", "create", None),
+                    [("← Назад", "new_menu"), pick("Отмена", "discard", None)],
+                ]
+            )
+        else:
+            if not target.startswith("new-"):
+                keys.append(("Настройки · Plan", "native", None, target, "plan", "", None))
+                keys.append(
+                    ("📡 Продолжить на ПК", "ui_end", target, "pc")
+                    if channels.get(s, target).get("on")
+                    else ("📡 Подключить", "ui_connect", target)
+                )
+            keys.append(CLOSE)
+        return app.say("\n".join(lines), keys, menu=True)
+    return app.say(
+        "\n".join(lines),
+        keys + [back, CLOSE],
+        menu=True,
+        route={"input_model": target} if field == "model" else None,
+    )
+
+
+def change(app, target, rev, k, v, confirmed=False):
+    d = config(app, target)
+    if not d or rev != d["rev"]:
+        return sheet(app, target, notice="Данные изменились, проверь выбор.")
+    s = app.s
+    draft = target in H
+    if k == "discard" and draft:
+        s.put("draft:" + target, None)
+        return app.finish_menu("Черновик удалён")
+    if (
+        k in ("create", "mode")
+        and not confirmed
+        and ((draft and k == "create" and d["mode"] == "full") or (not draft and v == "full"))
+    ):
+        return app.say(
+            WARN + "\n" + safe(Path(d["path"]).name) + " · " + H[d["h"]],
+            [
+                ("Да, предоставить", "property", target, rev, k, v, True),
+                ("К настройкам доступа", "sheet", target, "access"),
+            ],
+            menu=True,
+            ttl=180,
+        )
+    if k == "create" and draft:
+        return create(app, d, target)
+    if (
+        k == "clean"
+        and (v or (v is None and s.get("global_clean")))
+        and not confirmed
+        and not draft
+    ):
+        return app.say(
+            "Включить автоочистку и удалять всё старше двух завершённых обменов?",
+            [
+                ("Включить", "property", target, rev, k, v, True),
+                ("Назад", "sheet", target, "clean"),
+            ],
+            menu=True,
+        )
+    if k in ("variant", "model"):
+        choices = options(d["h"])
+        name = split(d)[0] if k == "variant" else v
+        variant = v if k == "variant" else ""
+        if name not in choices or (variant and variant not in choices[name]):
+            return sheet(app, target, notice="Модель или вариант недоступны.")
+        v = name + (" · " + variant if variant else "")
+        k = "model"
+    if k == "path" and (not draft or not visible(s, "", v)):
+        return sheet(app, target, notice="Папка недоступна.")
+    if draft:
+        d[k] = v
+        d["rev"] = uid()
+        s.put("draft:" + target, d)
+    else:
+        if k == "mode":
+            if v != "base" and app.active(target):
+                return sheet(app, target, notice="Для повышения дождись завершения хода.")
+            if v == "base" and d["mode"] != "base":
+                return app.revoke_sessions(target)
+            if v != "base":
+                app.setmode(target, v, 0)
+        elif k == "model":
+            s.sql("update sessions set model=? where sid=?", v, target)
+            s.put("override:" + target, True)
+        elif k in ("clean", "voice"):
+            s.put(("auto_clean:" if k == "clean" else "voice:") + target, v)
+            if k == "clean":
+                from cleanup import apply_auto
+
+                apply_auto(s, target)
+        s.put("prop_rev:" + target, uid())
+    return sheet(app, target)
+
+
+def global_voice(app, h=None):
+    s = app.s
+    if h:
+        keys = [(v, "global_voice", h, v) for v in VOICES]
+        text = H[h] + " · " + s.get("speaker:" + h, "aidar" if h == "codex" else "baya")
+    else:
+        text = (
+            "Общий режим · "
+            + MODES[s.get("voice", "both")]
+            + "\nОтражение повторяет формат ввода. Для одного диалога отправь /voice через Reply."
+        )
+        keys = [(v, "global_voice", None, k) for k, v in MODES.items()]
+        keys.append([("Диктор " + title, "global_voice", k, None) for k, title in H.items()])
+    return app.say(text, keys + [CLOSE], menu=True)

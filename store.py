@@ -1,0 +1,371 @@
+import json
+import secrets
+import sqlite3
+import time
+import msvcrt
+from clients import DATA
+
+
+def singleton(folder=DATA):
+    folder.mkdir(exist_ok=True, parents=True)
+    file = (folder / "running.lock").open("a+b")
+    try:
+        msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+    except OSError:
+        file.close()
+        raise SystemExit(2)
+    return file
+
+
+def uid():
+    return secrets.token_hex(10)
+
+
+class Store:
+    def __init__(self, folder=DATA, clock=time.time):
+        folder.mkdir(exist_ok=True, parents=True)
+        self.folder = folder
+        self.now = clock
+        self.db = sqlite3.connect(folder / "bridge.sqlite", isolation_level=None, timeout=10)
+        self.db.row_factory = sqlite3.Row
+        if self.one("pragma user_version")[0] > 1:
+            raise RuntimeError("New schema")
+        self.db.executescript("""
+        pragma journal_mode=WAL;
+        pragma synchronous=FULL;
+        begin immediate;
+        create table if not exists kv(k primary key,v);
+        create table if not exists inbox(id integer primary key, at, body, state);
+        create table if not exists routes(mid primary key,sid,job,question,note);
+        create table if not exists buttons(id primary key,owner,expires,groupid,action,mid);
+        create table if not exists sessions(sid primary key,h,path,model,title,last,preview,mode,until);
+        create table if not exists jobs(id primary key,at,mid,sid,h,state,body,turn,updated,stage);
+        create unique index if not exists active on jobs(sid) where state in ('running','stopping');
+        create table if not exists outbox(id integer primary key,at,state,method,body,route);
+        create index if not exists outbox_ready on outbox(method,id) where state='ready';
+        create table if not exists events(id primary key,at,source,sid,kind,metrics);
+        create index if not exists delivery_series on outbox(json_extract(route,'$.series'),id)
+            where state in ('unknown','failed','sending','ready');
+        create index if not exists timeline on events(at);
+        create table if not exists notes(id integer primary key,at,body,state);
+        create table if not exists changes(note,at,sid,state,source);
+        create table if not exists history(id primary key,sid,at,role,body);
+        create table if not exists questions(id primary key,job,sid,body,state);
+        pragma user_version=1;
+        commit;
+        """)
+
+    def sql(self, stmt, *args):
+        return self.db.execute(stmt, args)
+
+    def one(self, stmt, *args):
+        return self.sql(stmt, *args).fetchone()
+
+    def get(self, k, default=None):
+        row = self.one("select v from kv where k=?", k)
+        return json.loads(row[0]) if row else default
+
+    def put(self, k, v):
+        self.sql("insert or replace into kv values(?,?)", k, json.dumps(v))
+
+    def event(self, kind, sid=None, source="telegram", key=None, at=None, **metrics):
+        self.sql(
+            "insert or ignore into events values(?,?,?,?,?,?)",
+            key or uid(),
+            at or self.now(),
+            source,
+            sid,
+            kind,
+            json.dumps(metrics),
+        )
+
+    def atomic(self, fn, *args):
+        self.sql("begin immediate")
+        try:
+            result = fn(*args)
+            self.sql("commit")
+            return result
+        except BaseException:
+            self.sql("rollback")
+            raise
+
+    def prepare_handoff(self, helper):
+        # No saved grants. Only unchanged session rows can survive the handoff.
+        self.put(
+            "handoff",
+            dict(
+                helper=helper,
+                at=self.now(),
+                owner=self.get("owner"),
+                grants=[
+                    list(row)
+                    for row in self.sql(
+                        "select sid,h,path,mode,until from sessions where mode in ('full','auto')"
+                    )
+                ],
+            ),
+        )
+
+    def recover(self, owner=None, soft_restart=False):
+        import psutil
+
+        token = self.get("handoff")
+        self.put("handoff", None)
+        clean = bool(
+            owner
+            and owner == self.get("owner")
+            and not self.get("pause")
+            and not self.get("control")
+            and not self.one("select 1 from jobs where state in ('running','stopping')")
+        )
+        update = False
+        if (
+            clean
+            and token
+            and not self.get("runtime")
+            and token["owner"] == owner
+            and 0 <= self.now() - token["at"] < 60
+        ):
+            try:
+                pid, born = token["helper"]
+                update = psutil.Process(pid).create_time() == born
+            except psutil.Error:
+                pass
+        self.sql("""update jobs set state='stopped',stage='остановлено' where h='opencode'
+                  and state='done' and exists (select 1 from events e where e.sid=jobs.sid
+                  and e.kind='end' and json_extract(e.metrics,'$.job')=jobs.id
+                  and json_extract(e.metrics,'$.status')='interrupted')""")
+        # Older adapters marked lost observation as an interruption.
+        self.sql("""update jobs set state='unknown',stage='требуется сверка' where h='opencode'
+                  and state in ('running','stopping','interrupted') and turn like 'msg_%'""")
+        self.sql("""update jobs set state='failed',stage='до отправки' where h='opencode'
+                  and state='interrupted' and turn is null and stage='error'""")
+        interrupted = self.one(
+            "select 1 from jobs where state in ('running','stopping','ready','preparing','replacement','steering')"
+        )
+        self.sql("update jobs set state='interrupted' where state in ('running','stopping')")
+        self.sql(
+            "update jobs set state='held' where state in ('ready','preparing','replacement') or (state='queued' and not exists(select 1 from kv where k='paused_queue:'||jobs.sid and v='true'))"
+        )
+        self.sql("update jobs set state='interrupted' where state in ('steering','external')")
+        if self.now() - self.get("last_poll", self.now()) >= self.get("offline", 1800):
+            self.put("cutoff", self.now())
+        if interrupted:
+            self.put("ask_review", True)
+        self.put("prompted", False)
+        self.sql("""update outbox set state='cancelled' where state in ('sending','ready','unknown')
+                 and method in ('answerCallbackQuery','sendChatAction','setMessageReaction')""")
+        self.sql("update outbox set state='unknown' where state='sending'")
+        self.sql("""update outbox set state='held' where state='ready' and json_extract(route,'$.series') in
+            (select json_extract(route,'$.series') from outbox where state in ('unknown','failed'))""")
+        self.sql("update questions set state='expired' where state='waiting'")
+        kept = 0
+        for row in list(self.sql("select sid,h,path,mode,until from sessions where mode!='base'")):
+            valid = row["until"] == 0 or row["until"] > self.now()
+            if clean and valid and (soft_restart or (update and list(row) in token["grants"])):
+                kept += 1
+            else:
+                self.sql("update sessions set mode='base',until=0 where sid=?", row["sid"])
+        # Keep the draft and a harmless return path, never an old confirmation.
+        for button in list(
+            self.sql(
+                """select id,action from buttons where json_extract(action,'$[0]') in ('property','sheet','draft_restore')"""
+            )
+        ):
+            target = json.loads(button["action"])[1]
+            if target in ("codex", "opencode") and self.get("draft:" + target):
+                self.sql(
+                    "update buttons set action=?,expires=? where id=?",
+                    json.dumps(["draft_restore", target]),
+                    self.now() + 86400,
+                    button["id"],
+                )
+        self.expire_controls()
+        self.put("next", None)
+        self.event("restart", source="bridge", kept=kept)
+
+    def expire_controls(self):
+        self.put("model_picker", None)
+        # Reading an archived answer does not depend on a live turn. Keep the
+        # original owner, callback key and deadline, including in-flight sends.
+        self.sql(
+            """delete from buttons where expires<=?
+            or (coalesce(json_extract(action,'$[0]'),'')not in ('choice','draft_restore','download') and
+            (coalesce(json_extract(action,'$[0]'),'') not in ('fulltext','speak')
+            or not exists(select 1 from kv where k='result:'||json_extract(buttons.action,'$[1]'))))""",
+            self.now(),
+        )
+
+    def accept(self, owner, updates, initial=False):
+        for u in updates:
+            i = u["update_id"]
+            self.put("offset", i + 1)
+            cb = u.get("callback_query")
+            msg = (cb or u).get("message", {})
+            if (
+                msg.get("chat", {}).get("type") != "private"
+                or msg["chat"].get("id") != owner
+                or (cb or msg).get("from", {}).get("id") != owner
+            ):
+                continue
+            self.sql(
+                "insert or ignore into inbox values(?,?,?,?)",
+                i,
+                self.now(),
+                json.dumps(u),
+                "historical" if initial else "new",
+            )
+
+    def send(self, method, route=None, **body):
+        if method in ("sendVoice", "sendMessage", "sendDocument") and route:
+            if route.get("backfill"):
+                body["disable_notification"] = True
+            if (body.get("reply_parameters") or {}).get("message_id", 1) is None:
+                body.pop("reply_parameters", None)
+        # Side outputs belong to the turn that emitted them, even if delivery is delayed.
+        if (
+            method in ("sendMessage", "sendVoice", "sendDocument")
+            and route
+            and route.get("sid")
+            and not any(
+                route.get(k)
+                for k in ("job", "question", "note", "initiative", "group", "page", "cover")
+            )
+            and route.get("owner", self.get("owner")) == self.get("owner")
+        ):
+            active = self.one(
+                "select id,mid from jobs where sid=? and state='running'", route["sid"]
+            )
+            reply = body.get("reply_parameters", {}).get("message_id")
+            if active and active["mid"] and reply in (None, active["mid"]):
+                route = dict(route, job=active["id"])
+        return self.sql(
+            "insert into outbox values(null,?,'ready',?,?,?)",
+            self.now(),
+            method,
+            json.dumps(body),
+            json.dumps(route),
+        ).lastrowid
+
+    def claim(self, callbacks=None):
+        return self.one(
+            """update outbox set state='sending' where id=(
+          select o.id from outbox o where o.state='ready'
+          and (json_extract(o.route,'$.series') is null or not exists(
+             select 1 from outbox prev where prev.id<o.id
+             and prev.state in ('unknown','failed','sending','ready')
+             and json_extract(prev.route,'$.series')=json_extract(o.route,'$.series')))
+          and
+          (? is null or (method='answerCallbackQuery')=?) order by coalesce(json_extract(o.route,'$.source_at'),o.at),o.id limit 1) returning *""",
+            callbacks,
+            callbacks,
+        )
+
+    def retire_card(self, owner, mid):
+        key = f"cards:{owner}"
+        cards = self.get(key, [])
+        if mid not in cards:
+            return False
+        self.put(key, [x for x in cards if x != mid])
+        self.sql("delete from buttons where mid=?", mid)
+        self.send("deleteMessage", {"owner": owner}, message_id=mid)
+        return True
+
+    def next_message(self, owner):
+        self.put(f"page:{owner}", uid())
+        for mid in self.get(f"cards:{owner}", []):
+            self.retire_card(owner, mid)
+
+    def receipt(self, row, result):
+        route = json.loads(row["route"])
+        if row["method"] == "deleteMessage" and result is True:
+            self.sql("delete from buttons where mid=?", json.loads(row["body"])["message_id"])
+        if (
+            route
+            and isinstance(result, dict)
+            and row["method"] not in ("deleteMessage", "editMessageReplyMarkup")
+        ):
+            mid = result["message_id"]
+            if route.get("preview") or row["method"] == "editMessageText":
+                self.put("preview:" + str(mid), route.get("sid") if route.get("preview") else None)
+            if route.get("cover"):
+                self.put("cover:" + str(mid), route["sid"])
+                self.put("cover_batch:" + str(mid), route["cover"])
+            if row["method"] == "sendDocument" and route.get("sid") and route.get("result"):
+                self.put("document:" + str(mid), route["sid"])
+            if route.get("input_model") or route.get("edit_job") or "search_input" in route:
+                self.put(
+                    "ui_input:" + str(mid),
+                    dict(
+                        model=route.get("input_model"),
+                        job=route.get("edit_job"),
+                        search=route.get("search_input"),
+                        expires=self.now() + 900,
+                    ),
+                )
+            elif row["method"] == "editMessageText":
+                self.put("ui_input:" + str(mid), None)
+            if route.get("rid") and route.get("result"):
+                self.put("result_ref:" + str(mid), route["rid"])
+            self.sql(
+                "insert or replace into routes values(?,?,?,?,?)",
+                mid,
+                *(route.get(k) for k in ("sid", "job", "question", "note")),
+            )
+            if route.get("question") and route.get("owner") and row["method"] == "sendMessage":
+                from cleanup import retire_card
+
+                retire_card(self, route["owner"], route["question"])
+            if route.get("group"):
+                self.sql("update buttons set mid=? where groupid=?", mid, route["group"])
+            if route.get("ui"):
+                from cards import receipt
+
+                receipt(self, route, mid)
+            if route.get("choice"):
+                from channels import choice_receipt
+
+                choice_receipt(self, route, mid, row["id"])
+            if "page" in route and row["method"] in ("sendMessage", "editMessageText"):
+                owner = route["owner"]
+                if row["method"] == "sendMessage" and route.get("command_mid"):
+                    self.send("deleteMessage", {"owner": owner}, message_id=route["command_mid"])
+                key = f"cards:{owner}"
+                cards = self.get(key, [])
+                if mid not in cards:
+                    self.put(key, cards + [mid])
+                # A second owner message can arrive before Telegram returns the first ID.
+                if route["page"] != self.get(f"page:{owner}"):
+                    self.retire_card(owner, mid)
+        self.sql("update outbox set state='sent' where id=?", row["id"])
+        if (
+            route
+            and route.get("sid")
+            and isinstance(result, dict)
+            and row["method"] in ("sendMessage", "sendVoice", "sendDocument")
+            and row["id"] <= self.get("closed_outbox:" + route["sid"], 0)
+        ):
+            from cleanup import close_ids, enqueue
+
+            sid = route["sid"]
+            owner = route.get("owner", self.get("owner"))
+            if mid in close_ids(self, sid, owner):
+                enqueue(self, sid, owner, [mid])
+        if route and route.get("series"):
+            self.sql(
+                """update outbox set state='ready' where state='held' and json_extract(route,'$.series')=?""",
+                route["series"],
+            )
+        if (
+            route
+            and route.get("job")
+            and route.get("sid")
+            and not route.get("question")
+            and row["method"] in ("sendMessage", "sendVoice")
+        ):
+            from cleanup import after_delivery
+
+            from dialog_state import delivered
+
+            delivered(self, route)
+            after_delivery(self, route)
