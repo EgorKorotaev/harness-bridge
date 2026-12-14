@@ -5,6 +5,7 @@ from urllib.request import urlopen
 from access import Access
 from catalog import project, forbidden
 from clients import Offline
+from system_paths import unsafe_entry
 from store import uid, Store
 from routing import attachments, forwarded
 
@@ -49,7 +50,8 @@ def outgoing(path, base):
         or p.name.startswith(".")
         or forbidden(p)
         or ":" in p.name
-        or p.lstat().st_file_attributes & (0x400 | 2 | 4)
+        or unsafe_entry(p)
+        or p.resolve(strict=True) != p
         or p.stat().st_nlink != 1
         or not p.is_file()
         or p.stat().st_size > 49_000_000

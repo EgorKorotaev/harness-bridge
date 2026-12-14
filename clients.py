@@ -4,11 +4,10 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 
-HOME = Path.home()
+from system_paths import DATA, HOME, HIDDEN, executable
+
 ROOT = Path(__file__).resolve().parent.parent
-DATA = Path(os.environ.get("HARNESS_BRIDGE_HOME") or Path(os.environ.get("LOCALAPPDATA") or HOME / ".local/share") / "harness-bridge")
-HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-OC = os.environ.get("HARNESS_BRIDGE_OPENCODE") or shutil.which("opencode.exe" if os.name == "nt" else "opencode") or "opencode"
+OC = executable("opencode")
 
 
 class Offline(Exception):
@@ -70,6 +69,8 @@ class Bot:
 
 
 def oc(path, data=None, method=None, **query):
+    if not OC:
+        raise Offline("OpenCode unavailable")
     args = [OC, "api", method or ("POST" if data is not None else "GET"), "/api/" + path]
     if data is not None:
         args += ["--data", json.dumps(data)]
@@ -83,9 +84,12 @@ def oc(path, data=None, method=None, **query):
 
 class Codex:
     def __init__(self):
+        tool = executable("codex")
+        if not tool:
+            raise Offline("Codex unavailable")
         self.p = subprocess.Popen(
             [
-                shutil.which("codex.exe"),
+                tool,
                 "app-server",
                 "--stdio",
                 "--enable",

@@ -43,6 +43,12 @@ class Interface(WorkQueue):
         cmd = cmd.split("@")[0]
         ref, r, inherited = self.reply_route(m)
         sid = r and r["sid"]
+        ui = ref and s.get("ui_input:" + str(ref))
+        if ui and ui.get("folder"):
+            self.temporary = True
+            if ui["expires"] <= s.now() or body["files"]:
+                return self.say("Открой выбор папки заново и отправь путь текстом.")
+            return props.enter_path(self, *ui["folder"], text)
         if sid and not self.allowed(sid):
             return self.say("Диалог недоступен.", mid=mid)
         if cmd.startswith("/"):
@@ -67,7 +73,7 @@ class Interface(WorkQueue):
             ):
                 self.command_mid = mid
             return self.open_ui(cmd[1:], sid, rest)
-        if ref and (ui := s.get("ui_input:" + str(ref))):
+        if ui:
             self.temporary = True
             if ui["expires"] <= s.now():
                 return self.say("Карточка устарела. Открой её снова.")
@@ -99,6 +105,8 @@ class Interface(WorkQueue):
                 return props.create(self, props.defaults(self.s, row["h"], row))
             return props.proposals(self)
         if key == "chats":
+            if sid:
+                return props.sheet(self, sid)
             return dialogs.listing(self)
         if key == "pc":
             return dialogs.listing(self, "pc")

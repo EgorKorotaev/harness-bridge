@@ -1,32 +1,12 @@
 import queue
 import time
 from pathlib import Path
-import win32file
-import pywintypes
+from system_paths import codex_available as available
 import native_actions as native
 from clients import Codex, oc, Offline
 from catalog import project, model_ref, describe
 from store import uid
 from oc_history import History, pending
-
-
-def available(thread):
-    if not thread.get("path") or thread["status"]["type"] == "active":
-        return False
-    try:
-        f = win32file.CreateFile(
-            thread["path"],
-            win32file.GENERIC_READ,
-            win32file.FILE_SHARE_READ,
-            None,
-            win32file.OPEN_EXISTING,
-            0,
-            None,
-        )
-        f.Close()
-        return True
-    except pywintypes.error:
-        return False
 
 
 class Turn:
@@ -123,6 +103,8 @@ class Turn:
             r = c.call("thread/resume", threadId=self.sid, **opt)
             if r["thread"]["id"] != self.sid:
                 raise Offline("ID")
+        if project(r["thread"].get("cwd") or r.get("cwd", "")) != Path(session["path"]):
+            raise Offline("Codex вернул другую папку.")
         self.sid = r["thread"]["id"]
         actual = r["model"] + " · " + (effort or r.get("reasoningEffort") or "—")
         self.emit("bound", sid=self.sid, model=actual, rights=r["sandbox"]["type"])
@@ -455,6 +437,8 @@ class Turn:
             if delivery != "steer" and r.get("model") != model:
                 oc("session/" + self.sid + "/model", dict(model=model))
                 r = oc("session/" + self.sid)["data"]
+        if self.sid != r["id"] or project(r["location"]["directory"]) != Path(s["path"]):
+            raise Offline("OpenCode вернул другую сессию или папку.")
         path = "session/" + self.sid + "/"
         self.emit(
             "bound",

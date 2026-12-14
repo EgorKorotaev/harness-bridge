@@ -1,5 +1,6 @@
 from catalog import register, visible, safe, forbidden, describe
 from clients import Codex, oc
+from system_paths import path_key
 from pathlib import Path
 import json
 
@@ -235,7 +236,7 @@ class Archive(Voice):
                 if r:
                     for label, k in (
                         (h + " · " + r["title"], r["sid"]),
-                        ("Проект " + Path(r["path"]).name, r["path"].lower()),
+                        ("Проект " + Path(r["path"]).name, path_key(r["path"])),
                     ):
                         value = bool(s.get("private:" + k))
                         n = len(keys) + 1

@@ -671,12 +671,12 @@ class Review(BridgeCase):
             review_previous(self.a, "opencode", "sid", ["b"])
             self.assertIn("ready", json.loads(self.rows()[-1]["body"])["text"])
 
-    def test_legacy_registration(self):
+    def test_empty_menu_registration(self):
         from register import extend_menu
 
         class B:
             owner = 1
-            base = [dict(command="help"), dict(command="notes")]
+            base = []
 
             def verify(self):
                 pass

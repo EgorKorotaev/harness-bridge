@@ -60,6 +60,8 @@ class Stream:
         self.thread.join(3)
 
     def read(self):
+        if not OC:
+            return
         delay = 1
         path = "/api/event?" + "&".join("types=" + x for x in TYPES)
         while not self.stop.is_set():

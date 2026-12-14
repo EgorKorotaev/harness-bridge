@@ -6,6 +6,7 @@ import time
 from clients import ROOT, Codex, oc, Offline
 from routing import Router
 from store import uid
+from system_paths import path_key, unsafe_entry
 
 
 def forbidden(value):
@@ -15,21 +16,25 @@ def forbidden(value):
                 or (pattern and re.search(pattern, str(value), re.I)))
 
 
-def project(path, root=ROOT):
+def valid_part(part):
+    return bool(part and not part.startswith(".") and not part.endswith((" ", "."))
+                and not any(c in part for c in (":", "\x00", "\n", "\r"))
+                and part.lower() not in ("private", "secrets"))
+
+
+def project(path, root=None):
+    """Resolve existing workspace paths. An explicit root scopes one file operation."""
     p = Path(path)
-    if not p.is_absolute() or p.drive != root.drive or not p.is_relative_to(root) or forbidden(p):
+    if not p.is_absolute() or ".." in p.parts or forbidden(p) or p.drive.startswith("\\\\"):
         raise ValueError("path")
-    current = root
-    for part in p.relative_to(root).parts:
-        if (
-            part.startswith(".")
-            or part.endswith((" ", "."))
-            or ":" in part
-            or part.lower() in ("private", "secrets")
-        ):
+    if root is not None and not p.is_relative_to(root):
+        raise ValueError("outside project")
+    current = Path(p.anchor)
+    for part in p.parts[1:]:
+        if not valid_part(part):
             raise ValueError("path")
         current /= part
-        if current.lstat().st_file_attributes & (0x400 | 2 | 4):
+        if unsafe_entry(current):
             raise ValueError("hidden or link")
     if not p.is_dir() or p.resolve(strict=True) != p:
         raise ValueError("directory")
@@ -43,9 +48,8 @@ def visible(s, sid, path):
             not s.get("archived:" + sid)
             and not s.get("private:" + sid)
             and not any(
-                s.get("private:" + str(d).lower())
+                s.get("private:" + path_key(d))
                 for d in [p, *p.parents]
-                if d.is_relative_to(ROOT)
             )
         )
     except (OSError, ValueError):
@@ -457,7 +461,7 @@ class Catalog(Router):
                     if dest != path and visible(s, "", dest):
                         badge = "★ " if dest in pins else "◷ "
                         items[dest] = (
-                            badge + str(Path(dest).relative_to(ROOT)),
+                            badge + str(Path(dest)),
                             "browse",
                             h,
                             dest,
@@ -467,7 +471,7 @@ class Catalog(Router):
             for d in sorted(p.iterdir()):
                 if visible(s, "", str(d)):
                     items.setdefault(str(d), (d.name, "browse", h, str(d), j, 0))
-            title = "Проекты" + (" / " + str(p.relative_to(ROOT)) if p != ROOT else "")
+            title = "Проекты · " + str(p)
             return self.page(title, list(items.values()), page, "browse", a, 3, j, actions)
         return super().more(op, *a)
 

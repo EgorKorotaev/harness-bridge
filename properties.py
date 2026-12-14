@@ -6,7 +6,8 @@ from pathlib import Path
 
 import catalog
 import channels
-from catalog import ROOT, register, safe, visible
+from catalog import register, safe, visible
+from system_paths import documents, HOME, WINDOWS
 from clients import Offline
 from dialog_state import label, recent, touch
 from store import uid
@@ -20,10 +21,12 @@ CLOSE = ("Закрыть", "close")
 
 def defaults(s, h, row=None):
     if not row:
-        row = next((x for x in recent(s) if x["h"] == h and x["touched"]), None)
+        row = next((x for x in recent(s) if x["h"] == h and (x["touched"] or not x["sid"].startswith("new-"))), None)
+    path = Path(row["path"]) if row else documents() / "HarnessBridge"
     return {
         "h": h,
-        "path": row["path"] if row else str(ROOT),
+        "path": str(path),
+        "suggested": not row and not path.exists(),
         "model": row["model"] if row else "",
         "mode": "base",
         "voice": s.get("voice:" + row["sid"]) if row else None,
@@ -40,7 +43,7 @@ def proposals(app):
         option = d or defaults(app.s, h)
         info = (
             f"{Path(option['path']).name} · {option['model'] or 'Выбери модель'}"
-            if visible(app.s, "", option["path"])
+            if visible(app.s, "", option["path"]) or option.get("suggested")
             else "Выбери проект"
         )
         lines.append(f"{title} · {info}")
@@ -69,7 +72,8 @@ def split(d):
 
 
 def check(s, d):
-    if not visible(s, "", d["path"]):
+    p = Path(d["path"])
+    if not visible(s, "", p) and not (d.get("suggested") and not p.exists() and visible(s, "", p.parent)):
         return "Выбери доступный проект."
     model, variant = split(d)
     choices = options(d["h"])
@@ -87,6 +91,14 @@ def create(app, d, target=None):
         if target:
             return sheet(app, target, notice=problem)
         return app.say(problem, [("Новый диалог", "new_menu"), CLOSE], menu=True)
+    if d.get("suggested") and not Path(d["path"]).exists():
+        try:
+            p = Path(d["path"])
+            create_folder(s, p)
+        except (OSError, ValueError):
+            return sheet(app, target, notice="Не удалось создать папку. Выбери другую.")
+    if not visible(s, "", d["path"]):
+        return app.say("Папка недоступна.", menu=True)
     sid = "new-" + uid()
     register(s, (sid, d["h"], d["path"], d["model"], "Новый диалог", s.now()))
     for key in ("voice", "auto_clean"):
@@ -120,6 +132,40 @@ def config(app, target):
     )
 
 
+def enter_path(app, target, rev, parent, text):
+    """Only a reply to the current folder prompt can request creation."""
+    d = config(app, target)
+    if not d or rev != d["rev"] or target not in H:
+        return app.say("Проверь сохранённые настройки.", menu=True)
+    value = text.strip().strip('"')
+    try:
+        p = Path(value).expanduser()
+        if not p.is_absolute() and parent and p.name == value and value not in (".", ".."):
+            p = Path(parent) / p
+        if p.is_absolute() and visible(app.s, "", p):
+            return sheet(app, target, "path", 0, str(p))
+        if (p.is_absolute() and ".." not in p.parts and not p.exists()
+                and visible(app.s, "", p.parent) and valid_folder(p)):
+            return app.say(
+                "Создать папку?\n" + str(p),
+                [("Создать папку", "property", target, rev, "mkdir", str(p)),
+                 ("Отмена", "sheet", target)], menu=True, ttl=180,
+            )
+    except (OSError, ValueError, RuntimeError):
+        pass
+    return sheet(app, target, notice="Путь недоступен. Проверь папку.")
+
+
+def valid_folder(p):
+    return catalog.valid_part(p.name) and not catalog.forbidden(p)
+
+
+def create_folder(s, p):
+    if not valid_folder(p) or not visible(s, "", p.parent):
+        raise ValueError("directory")
+    p.mkdir(mode=0o700)
+
+
 def sheet(app, target, field="", page=0, query="", notice=""):
     d = config(app, target)
     if not d:
@@ -142,22 +188,33 @@ def sheet(app, target, field="", page=0, query="", notice=""):
     if notice:
         lines.append(notice)
     keys = []
+    route = None
     if field == "path" and draft:
-        try:
-            root = catalog.project(query or d["path"])
-            if not visible(s, "", str(root)):
-                root = ROOT
-        except (ValueError, OSError):
-            root = ROOT
-        lines.append("📂 " + str(root.relative_to(ROOT)))
-        dirs = [
-            (p.name, "sheet", target, "path", 0, str(p))
-            for p in sorted(root.iterdir())
-            if not p.name.startswith(".") and visible(s, "", str(p))
-        ]
-        keys = [pick("Выбрать эту папку", "path", str(root))]
-        if root != ROOT:
-            keys.append(("↑ На уровень выше", "sheet", target, "path", 0, str(root.parent)))
+        selected = Path(query or d["path"])
+        if not query and d.get("suggested") and not selected.exists():
+            selected = selected.parent
+        root = selected if visible(s, "", selected) else None
+        dirs = []
+        if root:
+            try:
+                dirs = [(p.name, "sheet", target, "path", 0, str(p))
+                        for p in sorted(root.iterdir())
+                        if not p.name.startswith(".") and visible(s, "", p)]
+            except OSError:
+                root = None
+        lines.append("📂 " + (str(root) if root else "Папка недоступна"))
+        lines.append("Ответь полным путём или именем новой подпапки.")
+        if root:
+            keys.append(pick("Выбрать эту папку", "path", str(root)))
+            if root.parent != root:
+                keys.append(("↑ На уровень выше", "sheet", target, "path", 0, str(root.parent)))
+        if root != HOME:
+            keys.append(("⌂ Домой", "sheet", target, "path", 0, str(HOME)))
+        if WINDOWS:
+            import os
+            keys.append([(drive[:2], "sheet", target, "path", 0, drive)
+                         for drive in os.listdrives()][:8])
+        route = {"folder": [target, rev, str(root) if root else None]}
         keys += dirs[page * 6 : page * 6 + 6]
         nav = [
             (t, "sheet", target, "path", n, str(root))
@@ -214,9 +271,13 @@ def sheet(app, target, field="", page=0, query="", notice=""):
             problem = check(s, d)
             if problem:
                 lines.append(problem)
+        if not draft:
+            lines.append("📂 " + safe(d["path"]))
         if not draft and app.active(target):
             lines.append("Ход выполняется. Новая модель и вариант — со следующего запроса.")
         if draft:
+            if visible(s, "", d["path"]) or d.get("suggested"):
+                lines.append(("Создать папку · " if d.get("suggested") else "📂 ") + d["path"])
             keys.append(
                 tab(
                     "📂 " + (Path(d["path"]).name if visible(s, "", d["path"]) else "Выбери папку"),
@@ -254,7 +315,7 @@ def sheet(app, target, field="", page=0, query="", notice=""):
         "\n".join(lines),
         keys + [back, CLOSE],
         menu=True,
-        route={"input_model": target} if field == "model" else None,
+        route={"input_model": target} if field == "model" else route,
     )
 
 
@@ -305,9 +366,18 @@ def change(app, target, rev, k, v, confirmed=False):
             return sheet(app, target, notice="Модель или вариант недоступны.")
         v = name + (" · " + variant if variant else "")
         k = "model"
+    if k == "mkdir" and draft:
+        p = Path(v)
+        try:
+            create_folder(s, p)
+        except (OSError, ValueError):
+            return sheet(app, target, notice="Не удалось создать папку.")
+        k = "path"
     if k == "path" and (not draft or not visible(s, "", v)):
         return sheet(app, target, notice="Папка недоступна.")
     if draft:
+        if k == "path":
+            d["suggested"] = False
         d[k] = v
         d["rev"] = uid()
         s.put("draft:" + target, d)

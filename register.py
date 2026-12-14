@@ -62,23 +62,23 @@ def change(path, install):
     os.replace(temp, path)
 
 
-def check_menu(bot):
-    from routing import MENU_COMMANDS
+def shortcuts():
+    from menu_spec import SHORTCUTS
+    return [dict(command=k, description=title) for k, title in SHORTCUTS]
 
+
+def check_menu(bot):
     bot.verify()
     scope = dict(type="chat", chat_id=bot.owner)
-    menu = bot.call("getChatMenuButton", chat_id=bot.owner)["type"]
-    base = bot.call("getMyCommands", scope=scope)
-    if menu != "commands" or not base:
+    if bot.call("getChatMenuButton", chat_id=bot.owner)["type"] not in ("commands", "default"):
         return False
-    for language in ("", "ru", "en"):
-        commands = (
-            bot.call("getMyCommands", scope=scope, language_code=language) if language else base
-        )
-        if commands and (
-            commands[0]["command"] not in ("help", "new")
-            or any("/" + x["command"] not in MENU_COMMANDS for x in commands)
-        ):
+    expected = shortcuts()
+    for lang in ("", "ru", "en"):
+        args = dict(scope=scope)
+        if lang:
+            args["language_code"] = lang
+        items = bot.call("getMyCommands", **args)
+        if items and items != expected:
             return False
     return True
 
@@ -87,32 +87,12 @@ def extend_menu(bot):
     if not check_menu(bot):
         raise RuntimeError("Unexpected menu, kept unchanged")
     scope = dict(type="chat", chat_id=bot.owner)
-    before = bot.call("getMyCommands", scope=scope)
-    from menu_spec import SHORTCUTS
-
-    commands = [dict(command=k, description=title) for k, title in SHORTCUTS]
-    if commands != before:
-        if bot.call("getMyCommands", scope=scope) != before:
-            raise RuntimeError("Menu changed")
+    commands = shortcuts()
+    current = bot.call("getMyCommands", scope=scope)
+    if not current:
         bot.call("setMyCommands", scope=scope, commands=commands)
+    elif current != commands:
+        raise RuntimeError("Menu changed")
     if bot.call("getMyCommands", scope=scope) != commands:
         raise RuntimeError("Menu not confirmed")
     return [x["command"] for x in commands]
-
-
-if __name__ == "__main__":
-    if "--extend-menu" in sys.argv:
-        from clients import Bot
-
-        print(extend_menu(Bot()))
-        raise SystemExit(0)
-    if "--check-menu" in sys.argv:
-        from clients import Bot
-
-        ok = check_menu(Bot())
-        print("Telegram menu OK" if ok else "Telegram menu needs review")
-        raise SystemExit(0 if ok else 1)
-
-    for p in (HOME / ".config/opencode/opencode.json", HOME / ".codex/config.toml"):
-        change(p, "--remove" not in sys.argv)
-        print(p.name, "OK")

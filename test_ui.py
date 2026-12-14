@@ -107,6 +107,32 @@ class UI(Case):
         self.assertEqual(self.a.job("0")["state"], "cancelled")
         self.assertEqual(self.a.job("1")["state"], "unknown")
 
+    def test_chats_reply_targets_both_clients(self):
+        for mid, sid in ((81,"x"), (82,"y")):
+            self.msg("/chats", mid)
+            settings = self.out(100+mid)
+            self.assertIn("Dialog "+sid, settings["text"])
+            self.assertIn("Базовый",str(settings["reply_markup"]))
+            self.assertFalse(self.s.get("channel:"+sid))
+        self.msg("/chats")
+        self.assertIn("Диалоги",self.out(200)["text"])
+        self.msg("note")
+        self.msg("/chats",4)
+        self.assertIn("Заметка",self.out(201)["text"])
+        self.assertFalse(self.s.one("select 1 from jobs"))
+        self.s.put("private:y",True)
+        self.msg("/chats",82)
+        self.assertIn("недоступен",self.out(202)["text"])
+
+    def test_chats_reply_to_own_job(self):
+        for mid, sid in ((201, "x"), (202, "y")):
+            self.s.sql("insert into jobs(id,sid,state,mid) values(?,?,'done',?)", sid, sid, mid)
+            self.msg("/chats", mid)
+            row = self.out(100+mid)
+            self.assertIn("Dialog "+sid, row["text"])
+            self.assertIn("Базовый",str(row["reply_markup"]))
+            self.assertFalse(self.s.get("channel:"+sid))
+
     def test_explicit_chat(self):
         self.s.put("next", {"sid": "x", "h": "codex", "expires": self.t + 900})
         self.msg("note")

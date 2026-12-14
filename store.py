@@ -2,15 +2,15 @@ import json
 import secrets
 import sqlite3
 import time
-import msvcrt
+from system_paths import lock_instance, private_directory
 from clients import DATA
 
 
 def singleton(folder=DATA):
-    folder.mkdir(exist_ok=True, parents=True)
+    private_directory(folder)
     file = (folder / "running.lock").open("a+b")
     try:
-        msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+        lock_instance(file)
     except OSError:
         file.close()
         raise SystemExit(2)
@@ -23,7 +23,7 @@ def uid():
 
 class Store:
     def __init__(self, folder=DATA, clock=time.time):
-        folder.mkdir(exist_ok=True, parents=True)
+        private_directory(folder)
         self.folder = folder
         self.now = clock
         self.db = sqlite3.connect(folder / "bridge.sqlite", isolation_level=None, timeout=10)
@@ -293,13 +293,14 @@ class Store:
                 self.put("cover_batch:" + str(mid), route["cover"])
             if row["method"] == "sendDocument" and route.get("sid") and route.get("result"):
                 self.put("document:" + str(mid), route["sid"])
-            if route.get("input_model") or route.get("edit_job") or "search_input" in route:
+            if route.get("input_model") or route.get("edit_job") or "search_input" in route or route.get("folder"):
                 self.put(
                     "ui_input:" + str(mid),
                     dict(
                         model=route.get("input_model"),
                         job=route.get("edit_job"),
                         search=route.get("search_input"),
+                        folder=route.get("folder"),
                         expires=self.now() + 900,
                     ),
                 )

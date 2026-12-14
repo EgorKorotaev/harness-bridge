@@ -118,4 +118,8 @@ def label(s, row):
     sid = row["sid"]
     goal = " 🎯" if s.get("active_goal:" + sid) else ""
     name = "Codex" if row["h"] == "codex" else "OpenCode"
-    return safe(f"{badge(s, sid)} {name} · {Path(row['path']).name}{goal}")
+    path = Path(row["path"])
+    same_name = any(Path(p[0]).name == path.name and Path(p[0]) != path
+                    for p in s.sql("select distinct path from sessions where h=?", row["h"]))
+    project = str(path) if same_name else path.name
+    return safe(f"{badge(s, sid)} {name} · {project}{goal}")
