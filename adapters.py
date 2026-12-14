@@ -219,6 +219,7 @@ class Turn:
                 if op == "goal_control":
                     try:
                         native.goal_change(c, self.sid, arg)
+                        self.report_goal(c)
                         self.emit("goal_control", message="Codex · /goal " + arg)
                         if not self.turn:
                             return dict(status="completed", text="Цель обновлена.")
@@ -274,13 +275,14 @@ class Turn:
                 continue
             if m == "turn/started" and not self.turn:
                 self.turn = p["turn"]["id"]
-                if goal:self.emit("goal_status",active=True)
             if m == "serverRequest/resolved":
                 self.emit("closed", ids=[p["requestId"]])
                 continue
             if m == "turn/started" and p["turn"]["id"] == self.turn:
                 ready = True
                 self.emit("started", turn=self.turn)
+                if goal:
+                    self.report_goal(c)
             if p.get("turnId", self.turn) != self.turn:
                 continue
             if "id" in e:
@@ -366,7 +368,7 @@ class Turn:
                             )
                 if goal and status == "completed":
                     saved_goal = c.call("thread/goal/get", threadId=self.sid).get("goal")
-                    self.emit("goal_status",active=bool(saved_goal and saved_goal["status"]=="active"))
+                    self.emit("goal_status",goal=saved_goal,active=bool(saved_goal and saved_goal["status"]=="active"))
                     if saved_goal and saved_goal["status"] == "active":
                         self.turn = None
                         waiting = time.monotonic()
@@ -380,6 +382,13 @@ class Turn:
                     waiting = time.monotonic()
                     continue
                 return result
+
+    def report_goal(self,c):
+        try:
+            goal = c.call("thread/goal/get",threadId=self.sid).get("goal")
+        except Exception:
+            return
+        self.emit("goal_status",goal=goal,active=bool(goal and goal["status"]=="active"))
 
     def pulse(self, stage):
         if time.monotonic() - getattr(self, "last", 0) > 2:

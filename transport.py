@@ -59,7 +59,8 @@ def transmit(s, bot, row):
     route = json.loads(row["route"]) or {}
     from channels import valid
 
-    if not valid(s, route, bot.owner):
+    import goal_cards
+    if not valid(s, route, bot.owner) or not goal_cards.valid(s,route):
         raise StaleRoute()
     if route.get("owner", bot.owner) != bot.owner:
         raise ValueError("owner changed")
@@ -151,6 +152,8 @@ def drain(s, bot, callbacks=None):
     except Exception as e:
         body = json.loads(row["body"])
         route = json.loads(row["route"]) or {}
+        if route.get("pin") or route.get("retiring_pin"):
+            s.put("pin_error:"+route["sid"],row["method"])
         s.sql(
             "update outbox set state=? where id=?",
             "cancelled"

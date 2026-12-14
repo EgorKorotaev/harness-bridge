@@ -284,6 +284,9 @@ class Store:
 
     def receipt(self, row, result):
         route = json.loads(row["route"])
+        if route and route.get("pin"):
+            import goal_cards
+            goal_cards.receipt(self,row["method"],route,result)
         if row["method"] == "deleteMessage" and result is True:
             self.sql("delete from buttons where mid=?", json.loads(row["body"])["message_id"])
         if (

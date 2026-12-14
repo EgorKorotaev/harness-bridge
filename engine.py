@@ -141,7 +141,11 @@ class Engine(Interactive):
         sid = job["sid"]
         mid = job["mid"]
         if kind == "goal_status":
-            s.put("active_goal:" + sid, d["active"])
+            if "goal" in d:
+                from goal_cards import sync
+                sync(s,sid,d["goal"])
+            else:
+                s.put("active_goal:" + sid, d["active"])
             return
         if kind == "goal_control":
             if "не подтверждено" not in d["message"]:

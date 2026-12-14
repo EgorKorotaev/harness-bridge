@@ -378,7 +378,7 @@ class Interface(WorkQueue):
 
     def diagnostics(self):
         s = self.s
-        rt = s.get("runtime", {})
+        rt = s.get("runtime") or {}
         stream = s.get("stream_status", {})
         lines = [
             "📊 Диагностика",
@@ -392,6 +392,11 @@ class Interface(WorkQueue):
         ]
         keys = []
         from system_paths import executable
+        for r in s.sql("select substr(k,11),v from kv where k like 'pin_error:%' and v!='null'"):
+            if self.allowed(r[0]):
+                lines.append(badge(s,r[0]) + " · не удалось обновить закрепление цели")
+        if s.get("menu") == "conflict":
+            lines.append("У бота другое меню. Команды сохранены без изменений.")
 
         lines.append(
             "Codex · " + ("клиент установлен" if executable("codex") else "клиент не найден")

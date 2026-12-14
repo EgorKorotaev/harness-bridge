@@ -99,6 +99,13 @@ def run_codex(stop):
                     turns = recent(c, sid, state["anchor"])
                     if stop.is_set():
                         break
+                    try:
+                        from goal_cards import sync
+                        goal = c.call("thread/goal/get",threadId=sid).get("goal")
+                        if not stop.is_set():
+                            s.atomic(sync,s,sid,goal)
+                    except (Offline,KeyError):
+                        pass
                     s.atomic(ingest, app, ses, state, turns)
                     s.put("feed_error:" + sid, None)
                 except Exception as exc:
