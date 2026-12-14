@@ -51,6 +51,10 @@ class Store:
         create table if not exists changes(note,at,sid,state,source);
         create table if not exists history(id primary key,sid,at,role,body);
         create table if not exists questions(id primary key,job,sid,body,state);
+        create table if not exists workers(id primary key,process,session,prepared);
+        create table if not exists mailbox(seq integer primary key autoincrement,worker,kind,body,at);
+        create index if not exists mail_by_worker on mailbox(worker,kind);
+        create table if not exists transfers(job primary key,worker,status,receipt);
         pragma user_version=1;
         commit;
         """)
@@ -217,6 +221,8 @@ class Store:
             )
 
     def send(self, method, route=None, **body):
+        if getattr(self,"silent",False):
+            return None
         if method in ("sendVoice", "sendMessage", "sendDocument") and route:
             if route.get("backfill"):
                 body["disable_notification"] = True

@@ -31,7 +31,26 @@ def executable(name):
         if not path.is_absolute() or (WINDOWS and path.suffix.lower() != ".exe"):
             return None
         return shutil.which(str(path))
-    return shutil.which(name + (".exe" if WINDOWS else ""))
+    actual = shutil.which(name + (".exe" if WINDOWS else ""))
+    if actual or not WINDOWS:
+        return actual
+    # Inspect literal forwarding shims. Never execute a shell with message text.
+    shim = shutil.which(name + ".cmd")
+    if not shim:
+        return None
+    try:
+        path = Path(shim)
+        if path.stat().st_size > 8192:
+            return None
+        line = re.fullmatch(r'(?is)(?:@echo off\s+)?"([^"\r\n]+)"\s+%\*(?:\s+exit /b %errorlevel%)?',
+                            path.read_text("utf-8-sig").strip())
+        if line:
+            target = Path(os.path.expandvars(line[1].replace("%~dp0", str(path.parent) + "\\")))
+            if target.is_absolute() and target.name.lower() == name.lower() + ".exe":
+                return shutil.which(str(target))
+    except (OSError, UnicodeError):
+        pass
+    return None
 
 
 def lock_instance(handle):

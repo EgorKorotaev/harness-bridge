@@ -28,15 +28,14 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
 fn data() -> PathBuf {
-    PathBuf::from(env::var_os("LOCALAPPDATA").unwrap()).join("harness-bridge")
+    env::var_os("HARNESS_BRIDGE_HOME").map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env::var_os("LOCALAPPDATA").unwrap()).join("harness-bridge"))
 }
 fn cmd(op: &str) {
-    let exe = env::current_exe().unwrap();
-    let dir = exe.ancestors().nth(3).unwrap();
-    let _ = Command::new(dir.join(".venv/Scripts/pythonw.exe"))
-        .arg(dir.join("windows.py"))
+    let (Some(python), Some(cli)) = (env::var_os("HB_PYTHON"), env::var_os("HB_CLI")) else { return };
+    let _ = Command::new(python)
+        .arg(cli)
         .arg(op)
-        .current_dir(dir)
         .creation_flags(0x08000000)
         .spawn();
 }
@@ -68,7 +67,7 @@ unsafe fn icon(hwnd: HWND, remove: bool) {
     ni.uCallbackMessage = EVENT;
     ni.hIcon = LoadIconW(
         null_mut(),
-        if tip.contains("Telegram OK") {
+        if tip.split('·').nth(1).map(str::trim) == Some("online") {
             IDI_APPLICATION
         } else {
             IDI_WARNING
@@ -113,7 +112,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
 
 fn main() {
     unsafe {
-        let name = wide("HarnessBridgeIcon");
+        let name = wide("HarnessBridgeReleaseTray");
         let mutex = CreateMutexW(null(), 0, name.as_ptr());
         if mutex.is_null() || GetLastError() == ERROR_ALREADY_EXISTS {
             return;

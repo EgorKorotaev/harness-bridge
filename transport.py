@@ -249,14 +249,18 @@ class Transport:
             while not self.stop.is_set():
                 try:
                     if not verified:
-                        self.bot.verify()
+                        me = self.bot.verify()
+                        if s.get("bot_id") and me["id"] != s.get("bot_id"):
+                            self.fault = "different_bot"
+                            self.stop.set()
+                            return
                         if self.bot.call("getWebhookInfo")["url"]:
                             raise Offline("webhook")
                         verified = True
                     updates = self.bot.call(
                         "getUpdates",
                         offset=s.get("offset", 0),
-                        timeout=10,
+                        timeout=3,
                         allowed_updates=["message", "callback_query"],
                     )
                     if self.stop.is_set():
@@ -266,6 +270,10 @@ class Transport:
                     s.atomic(app.receive, updates)
                     self.connected = True
                 except Exception as e:
+                    if isinstance(e, Offline) and str(e).endswith(("HTTP 409","HTTP 401","webhook")):
+                        self.fault = "poller" if str(e).endswith("409") else "check_bot"
+                        self.stop.set()
+                        return
                     if self.connected:
                         s.event("disconnect", source="bridge", error=type(e).__name__)
                     self.connected = False

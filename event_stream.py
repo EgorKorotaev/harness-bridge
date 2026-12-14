@@ -4,7 +4,7 @@ import json
 import queue
 import subprocess
 import threading
-from clients import HIDDEN, OC
+from clients import HIDDEN, OC, oc_cli
 
 TYPES = (
     "session.inbox.delivered",
@@ -67,7 +67,7 @@ class Stream:
         while not self.stop.is_set():
             try:
                 with subprocess.Popen(
-                    [OC, "api", "GET", path],
+                    oc_cli("GET", path),
                     stdout=subprocess.PIPE,
                     stderr=subprocess.DEVNULL,
                     creationflags=HIDDEN,

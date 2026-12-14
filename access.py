@@ -71,8 +71,10 @@ class Access(Recovery):
         self.s.sql(
             """delete from buttons where json_extract(action,'$[0]') in ('grant','extend')"""
         )
-        for row in list(self.s.sql("select sid from sessions where mode!='base'")):
-            self.setmode(row[0], "base", 0)
+        active = {t.sid for t in self.live.values() if t.session.get("mode","base") != "base"}
+        active.update(row[0] for row in self.s.sql("select sid from sessions where mode!='base'"))
+        for sid in active:
+            self.setmode(sid, "base", 0)
 
     def tick(self):
         for r in list(
@@ -103,6 +105,8 @@ class Access(Recovery):
                 for t in self.live.values():
                     if t.sid == sid:
                         t.session["until"] = until + 900
+                        if hasattr(t,"worker"):
+                            t.commands.put(("extend", until + 900))
                 return self.finish_menu("Доступ продлён на 15 минут")
             return self.finish_menu("Срок уже изменился. Открой /access.")
         if op == "revoke":

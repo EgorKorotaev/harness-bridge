@@ -65,6 +65,10 @@ class Engine(Interactive):
             model=ses["model"],
         )
         self.react(job["mid"], "🤔")
+        if getattr(self, "detached", False):
+            import worker
+            worker.launch(self, t, job, reconnect)
+            return
 
         def work():
             try:
@@ -235,7 +239,7 @@ class Engine(Interactive):
             close_permissions(s, self.owner, j, d["ids"])
             for rid in d["ids"]:
                 s.sql(
-                    """update questions set state='expired' where job=? and state='waiting'
+                    """update questions set state='expired' where job=? and state in ('waiting','parked')
                     and json_extract(body,'$[0].id')=?""",
                     j,
                     rid,
@@ -574,6 +578,9 @@ class Engine(Interactive):
 
     def tick(self):
         s = self.s
+        if getattr(self, "detached", False):
+            import worker
+            worker.drain(self)
         while not self.events.empty():
             j, kind, data = self.events.get()
             s.atomic(self.event, j, kind, data)

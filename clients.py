@@ -68,10 +68,22 @@ class Bot:
             raise network_error(e, method) from None
 
 
+def oc_cli(operation, path):
+    args = [OC, "api", operation, path]
+    if server := os.environ.get("HARNESS_BRIDGE_OPENCODE_SERVER"):
+        from urllib.parse import urlsplit
+        url = urlsplit(server)
+        if (url.hostname not in ("127.0.0.1", "::1", "localhost") or url.username
+                or url.scheme not in ("http", "https") or url.path not in ("","/") or url.query or url.fragment):
+            raise Offline("OpenCode server must be local")
+        args += ["--server", server]
+    return args
+
+
 def oc(path, data=None, method=None, **query):
     if not OC:
         raise Offline("OpenCode unavailable")
-    args = [OC, "api", method or ("POST" if data is not None else "GET"), "/api/" + path]
+    args = oc_cli(method or ("POST" if data is not None else "GET"), "/api/" + path)
     if data is not None:
         args += ["--data", json.dumps(data)]
     if query:

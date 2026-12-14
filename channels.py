@@ -126,6 +126,11 @@ def publish(
     if automatic and (s.get("pause") or not visible(s, sid, ses["path"])):
         return
     rid = result_id(ses["h"], sid, mid)
+    if automatic and not snapshot:
+        if source_at and source_at < s.get("resume_since", 0):
+            return
+        if s.one("select 1 from events where id=?", "published:" + rid):
+            return
     if s.get("result:" + rid):
         if snapshot:
             original = app.job(s.get("parent:" + rid))

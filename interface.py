@@ -199,6 +199,13 @@ class Interface(WorkQueue):
 
     def action(self, op, *a):
         s = self.s
+        if op == "parked":
+            q = s.one("select * from questions where id=? and state='parked'", a[0])
+            if not q or not self.allowed(q["sid"]) or q["job"] not in self.live or self.job(q["job"])["state"]!="running":
+                return self.say("Запрос уже закрыт.", menu=True)
+            s.sql("update questions set state='expired' where id=?", a[0])
+            from interactive import Interactive
+            return Interactive.ask(self,q["job"],*json.loads(q["body"]))
         if op in (
             "queue_op",
             "ui_connect",
@@ -384,10 +391,10 @@ class Interface(WorkQueue):
             ),
         ]
         keys = []
-        import shutil
+        from system_paths import executable
 
         lines.append(
-            "Codex · " + ("клиент установлен" if shutil.which("codex.exe") else "клиент не найден")
+            "Codex · " + ("клиент установлен" if executable("codex") else "клиент не найден")
         )
         pending = s.one(
             "select count(*) from outbox where method in ('sendMessage','sendVoice','sendDocument') and state in ('ready','sending','held')"
@@ -398,6 +405,9 @@ class Interface(WorkQueue):
             """select h,count(*) from jobs where state in ('running','stopping') group by h"""
         ):
             lines.append(row[0] + " · активных ходов " + str(row[1]))
+        for row in s.sql("select * from questions where state='parked'"):
+            if self.allowed(row["sid"]) and row["job"] in self.live:
+                keys.append(("Открыть вопрос " + badge(s,row["sid"]),"parked",row["id"]))
         for row in s.sql("select * from questions where state='waiting'"):
             if s.get("undelivered:" + row["id"]) and self.allowed(row["sid"]):
                 keys.append(

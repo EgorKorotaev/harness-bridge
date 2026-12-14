@@ -1,5 +1,8 @@
 import queue
 import time
+import threading
+from collections import deque
+from handoff import advance
 from pathlib import Path
 from system_paths import codex_available as available
 import native_actions as native
@@ -20,6 +23,9 @@ class Turn:
         self.started = time.monotonic()
         self.metrics = {}
         self.stopped = False
+        self.transfer_lock = threading.Lock()
+        self.followups = deque()
+        self.finished = False
 
     def emit(self, kind, **data):
         self.events.put((self.id, kind, data))
@@ -29,6 +35,7 @@ class Turn:
             project(self.session["path"])
             if self.session["h"] == "codex":
                 c = Codex()
+                self.client = c
                 try:
                     result = self.codex(c, text, files)
                 finally:
@@ -39,6 +46,8 @@ class Turn:
                     result = self.observe()
                 else:
                     result = self.opencode(text, files)
+                while result and advance(self,result):
+                    result = self.observe()
             if result is None:
                 return
             self.metrics["duration"] = round(time.monotonic() - self.started, 2)
@@ -263,7 +272,7 @@ class Turn:
             m = e["method"]
             if p.get("threadId", self.sid) != self.sid:
                 continue
-            if (goal or name == "compact") and m == "turn/started" and not self.turn:
+            if m == "turn/started" and not self.turn:
                 self.turn = p["turn"]["id"]
                 if goal:self.emit("goal_status",active=True)
             if m == "serverRequest/resolved":
@@ -364,7 +373,13 @@ class Turn:
                         ready = False
                         final = []
                         continue
-                return dict(status=status, text="\n\n".join(answer for _, answer in final))
+                result = dict(status=status, text="\n\n".join(answer for _, answer in final))
+                if advance(self,result):
+                    ready = False
+                    final = []
+                    waiting = time.monotonic()
+                    continue
+                return result
 
     def pulse(self, stage):
         if time.monotonic() - getattr(self, "last", 0) > 2:
