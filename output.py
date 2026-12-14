@@ -31,7 +31,8 @@ def header(ses, m):
     limit = usage.get("modelContextWindow") or window.get("limit")
     last = usage.get("last") or {}
     used = last.get("totalTokens", window.get("measured"))
-    name = "Codex" if ses["h"] == "codex" else "OpenCode"
+    import drivers
+    name = drivers.title(ses["h"])
     base = Path(ses["path"]).name if "path" in ses.keys() else ses["title"]
     title = escape(safe(f"{name} · {base[:72]}"))
     model = escape(safe(str(m.get("model") or ses["model"] or "—")[:110]))

@@ -16,6 +16,9 @@ import worker
 
 
 def config(s):
+    import os
+    if voice_python:=s.get("voice_python"):
+        os.environ["HARNESS_BRIDGE_VOICE"]=voice_python
     file = s.folder / "settings.json"
     if not file.exists():
         return
@@ -30,13 +33,26 @@ def config(s):
 
 
 def pulse(app, net, ident):
+    from cli import VERSION
     s = app.s
     state = "paused" if s.get("pause") else "online" if net.connected else "connecting"
-    s.put("runtime", dict(ident, at=s.now(), connection=state, active=len(app.live)))
+    s.put("runtime", dict(ident, at=s.now(), connection=state, active=len(app.live),version=VERSION))
     (s.folder / "tray.txt").write_text(f"Harness Bridge · {state} · {len(app.live)}",encoding="utf-8")
+    if DATA==s.folder:
+        from i18n import current,label
+        menu=["Пауза / Продолжить","Отозвать права","Статистика","Журнал","Настройки","Открыть папку","Перезапуск моста","Выход"]
+        (s.folder/"tray-menu.txt").write_text("\n".join(label(v,current(s)) for v in menu),encoding="utf-8")
 
 
 def watch(net):
+    import updates
+    update=threading.Thread(target=updates.monitor,args=(net.stop,),daemon=True)
+    update.start()
+    net.threads.append(update)
+    from indexer import monitor
+    thread=threading.Thread(target=monitor,args=(net.stop,),daemon=True)
+    thread.start()
+    net.threads.append(thread)
     from codex_feed import run_codex
     from session_feed import run_oc
     for name,run in (("codex", run_codex), ("opencode", run_oc)):
@@ -48,14 +64,17 @@ def watch(net):
 
 def menu(net):
     s = Store(net.app.s.folder)
+    from i18n import current
+    language=None
     try:
         while not net.stop.wait(0.3):
-            if not net.connected:
+            if not net.connected or current(s)==language:
                 continue
             try:
-                extend_menu(net.bot)
+                lang=current(s)
+                extend_menu(net.bot,lang)
                 s.put("menu","ok")
-                return
+                language=lang
             except RuntimeError:
                 s.put("menu","conflict")
                 s.event("menu_conflict",source="bridge")
@@ -76,20 +95,26 @@ def serve(s, bot, monitor=True):
     worker.drain(app)
     for key in ("last_fault","control","explicit_exit"):
         s.put(key,None)
+    config(s)
     net = Transport(app,bot)
     ident = identity()
-    pulse(app,net,ident)
     net.start()
     background = threading.Thread(target=menu,args=(net,),daemon=True)
     background.start()
     net.threads.append(background)
     if monitor:
         watch(net)
+    pulse(app,net,ident)
     refresh = 0
     try:
         while not net.stop.is_set():
             try:
                 command = s.get("control")
+                if command=="upgrade":
+                    import updates
+                    if not updates.busy(s):
+                        break
+                    s.put("release_offer",dict(s.get("release_offer"),state="staged"))
                 if command == "exit":
                     s.put("explicit_exit",s.now())
                     break
@@ -104,6 +129,7 @@ def serve(s, bot, monitor=True):
                     if net.connected and not s.get("pause"):
                         s.atomic(app.delivery_alerts)
                     config(s)
+                    s.checkpoint()
                     refresh = time.monotonic() + 2
                 app.pump()
             except Exception as exc:

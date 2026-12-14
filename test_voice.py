@@ -6,27 +6,20 @@ import json
 
 
 class Audio(test_engine.Events):
-    def test_text_button_survives_reload(self):
-        s = self.s
-        r = Voice(s, 1)
-        s.put("voice", "voice")
-        r.deliver(r.job("a"), "Текст ответа<voice>Голос</voice>", {}, True)
-        row = s.claim()
-        key = json.loads(row["body"])["reply_markup"]["inline_keyboard"][0][0]["callback_data"]
-        s.atomic(s.receipt, row, dict(message_id=195))
-        r.say("Права", [("Разрешить", "grant", "a", "full", 0, 0)])
-        s.atomic(s.receipt, s.claim(), dict(message_id=196))
+    def test_no_fulltext_after_delivery(self):
+        s=self.s
+        r=Voice(s,1)
+        s.put("voice","voice")
+        r.deliver(r.job("a"),"MainAnswer<voice>SpokenAnswer</voice>",{},True)
+        row=s.claim()
+        self.assertNotIn("reply_markup",json.loads(row["body"]))
+        s.atomic(s.receipt,row,dict(message_id=195))
         s.atomic(s.recover)
-        self.assertIsNone(s.one("select 1 from buttons where mid=196"))
-        r.pause(True)
-        r.pause(False)
-        cb = dict(id="test", data=key, message=dict(message_id=195))
-        s.atomic(r.callback, cb)
-        s.atomic(r.callback, cb)
-        rows = list(s.sql("select body from outbox where method='sendMessage' and state='ready'"))
-        self.assertEqual(len(rows), 1)
-        self.assertIn("Текст ответа", json.loads(rows[0][0])["text"])
-        self.assertFalse(s.one("select 1 from outbox where method='sendVoice' and state='ready'"))
+        self.assertFalse(s.one("select 1 from buttons where mid=195"))
+        saved=str(list(s.db.iterdump()))
+        self.assertNotIn("MainAnswer",saved)
+        self.assertNotIn("SpokenAnswer",saved)
+        self.assertEqual(s.one("select sid from routes where mid=195")[0],"a")
 
     def test_no_speak_button(self):
         s = self.s
@@ -47,14 +40,8 @@ class Audio(test_engine.Events):
         r.deliver(r.job("a"), "Попробуй `/menu` или `/access`.<voice>Готово</voice>", {}, True)
         rows = list(self.s.sql("select method,body from outbox"))
         self.assertEqual([x[0] for x in rows], ["sendVoice"])
-        self.assertIn("Полный текст", str(json.loads(rows[0][1])))
-        self.s.sql("update sessions set model='different'")
-        r.more("fulltext", "a")
-        text = json.loads(self.s.one("select body from outbox where method='sendMessage'")[0])[
-            "text"
-        ]
-        self.assertIn("/menu", text)
-        self.assertNotIn("different", text)
+        self.assertNotIn("reply_markup",json.loads(rows[0][1]))
+        self.assertIn("/menu",json.loads(rows[0][1])["_text"])
 
     def test_opencode_caption_and_link(self):
         self.s.put("voice", "voice")

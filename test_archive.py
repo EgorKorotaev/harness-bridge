@@ -1,5 +1,5 @@
 from archive import *
-from indexer import index
+from unittest.mock import patch
 from test_store import Case
 from clients import ROOT
 from transport import drain
@@ -23,17 +23,18 @@ class Records(Case):
         s = self.s
         for h in ("codex", "opencode"):
             row = (h, h, str(ROOT), "m", "qa", 1)
-            index(
-                s, row, [("a", 1, "user", "abc", {}), ("b", 2, "assistant", "fixture_secret.md", {})]
-            )
-            self.assertEqual(len(history(s, dict(sid=h), True)), 1)
+            register(s,row)
+            with patch(
+                    "drivers."+("CodexAdapter" if h=="codex" else "OpenCodeAdapter")+".messages",
+                    return_value=[("a",1,"user","abc"),("b",2,"assistant","fixture_secret.md")]):
+                self.assertEqual(len(history(s,dict(sid=h),True)),1)
             s.put("private:" + h, True)
             self.assertFalse(history(s, dict(sid=h), True))
-        self.assertFalse(history(s, dict(query="abc")))
+        self.assertFalse(history(s, dict(query="abc"))["items"])
         s.put("private:codex", False)
-        s.put("private:" + str(ROOT).lower(), True)
+        s.put("private:" + path_key(ROOT), True)
         self.assertFalse(history(s, dict(sid="codex"), True))
-        self.assertFalse(history(s, {}))
+        self.assertFalse(history(s, {})["items"])
 
     def test_initiative(self):
         self.s.put("owner",1)

@@ -67,6 +67,11 @@ def safe(text):
 
 
 def models(h):
+    import drivers
+    return drivers.get(h).models()
+
+
+def client_models(h):
     if h == "codex":
         c = Codex()
         try:
@@ -164,6 +169,11 @@ def describe(h, r):
 
 
 def discover(h):
+    import drivers
+    return drivers.get(h).discover()
+
+
+def client_sessions(h):
     c = Codex() if h == "codex" else None
     cursor = None
     try:
@@ -194,6 +204,10 @@ def discover(h):
 
 
 def register(s, row):
+    import drivers
+    remote,h,*info = row
+    sid = remote if remote.startswith("new-") else drivers.bind(s,h,remote)
+    row = (sid,h,*info)
     s.sql(
         """insert into sessions values(?,?,?,?,?,?,null,'base',0)
           on conflict(sid) do update set title=excluded.title""",
@@ -201,37 +215,14 @@ def register(s, row):
     )
 
 
-def latest_message(h, sid):
-    """Read only the newest conversation page without resuming or marking it read."""
-    if h == "codex":
-        c = Codex()
-        try:
-            page = c.call(
-                "thread/turns/list",
-                threadId=sid,
-                limit=3,
-                sortDirection="desc",
-                itemsView="summary",
-            )
-        finally:
-            c.close()
-        for turn in page["data"]:
-            for item in reversed(turn["items"]):
-                if item["type"] == "agentMessage" and item.get("phase") != "commentary":
-                    if item.get("text", "").strip():
-                        return "assistant", item["text"]
-                if item["type"] == "userMessage":
-                    text = "\n".join(p["text"] for p in item["content"] if p["type"] == "text")
-                    return "user", text or "Вложение"
-    else:
-        rows = oc("session/" + sid + "/message", limit=20, order="desc")["data"]
-        for item in rows:
-            if item["type"] == "assistant":
-                text = "\n".join(p["text"] for p in item["content"] if p["type"] == "text")
-                if text.strip():
-                    return "assistant", text
-            if item["type"] == "user":
-                return "user", item.get("text") or "Вложение"
+    return sid
+
+
+def latest_message(s, sid):
+    import drivers
+    entry=next(iter(drivers.read(s,sid,count=1)),None)
+    if entry:
+        return entry["role"],entry["body"]
 
 
 def display_title(row):
@@ -256,17 +247,9 @@ class Catalog(Router):
             return ""
         source = "Последнее сообщение"
         try:
-            pair = latest_message(ses["h"], sid)
+            pair = latest_message(self.s, sid)
         except Exception:
-            pair = None
-        if not pair:
-            source = "Из архива"
-            pair = self.s.one(
-                "select role,body from history where sid=? order by at desc, rowid desc limit 1",
-                sid,
-            )
-        if not pair and ses["preview"]:
-            pair = ("assistant", ses["preview"])
+            return "\n\nИстория недоступна. Проверь клиент и повтори."
         if not pair:
             return "\n\nНет доступных сообщений"
         role, text = pair
@@ -276,22 +259,6 @@ class Catalog(Router):
         speaker = "Ты" if role == "user" else ("Codex" if ses["h"] == "codex" else "OpenCode")
         fragment = text if len(text) <= 600 else text[:599].rstrip() + "…"
         return f"\n\n{source} · {speaker}\n{fragment}"
-
-    def session(self, sid):
-        row = super().session(sid)
-        if (
-            row
-            and row["h"] == "codex"
-            and row["title"] == sid[-9:]
-            and visible(self.s, sid, row["path"])
-        ):
-            first = self.s.one(
-                "select body from history where sid=? and role='user' order by at limit 1", sid
-            )
-            if first:
-                self.s.sql("update sessions set title=? where sid=?", short_title(first[0]), sid)
-                return super().session(sid)
-        return row
 
     def choose(self, h, j=None, sid=None):
         s = self.s

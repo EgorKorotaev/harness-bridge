@@ -117,7 +117,8 @@ def activity(s, sid):
 def label(s, row):
     sid = row["sid"]
     goal = " 🎯" if s.get("active_goal:" + sid) else ""
-    name = "Codex" if row["h"] == "codex" else "OpenCode"
+    import drivers
+    name = drivers.title(row["h"])
     path = Path(row["path"])
     same_name = any(Path(p[0]).name == path.name and Path(p[0]) != path
                     for p in s.sql("select distinct path from sessions where h=?", row["h"]))

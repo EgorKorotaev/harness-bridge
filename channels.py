@@ -135,22 +135,11 @@ def publish(
             return
     if s.get("result:" + rid):
         if snapshot:
+            from voice import without_speech
             original = app.job(s.get("parent:" + rid))
             if original:
-                body, _, saved = s.get("result:" + rid)
-                app.send_text(
-                    dict(
-                        original,
-                        rid=rid,
-                        series=uid(),
-                        snapshot=True,
-                        channel_epoch=state["version"],
-                        initiative=True,
-                    ),
-                    body,
-                    saved,
-                    False,
-                )
+                app.send_text(dict(original,rid=rid,series=uid(),snapshot=True,
+                              channel_epoch=state["version"],initiative=True),without_speech(safe(text)),{},False)
         return
     if job is None:
         job = app.job(state.get("job"))

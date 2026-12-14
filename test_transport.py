@@ -38,6 +38,7 @@ class Transport(Case):
         r.pump()
         self.assertIsNone(s.one("select id from jobs"))
         self.assertEqual(s.one("select state from inbox")[0], "old")
+        self.assertEqual(s.one("select json_extract(body,'$.message.text') from inbox")[0],"/codex old")
         r.action("release", 1)
         r.pump()
         self.assertIsNone(s.one("select state from jobs"))

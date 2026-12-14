@@ -68,13 +68,14 @@ def menu_rows(s, mode, query):
 
 def refresh_pc(app, intent=None):
     errors = []
-    for h in ("codex", "opencode"):
+    from drivers import ADAPTERS
+    for h in ADAPTERS:
         try:
             for info in catalog.discover(h):
                 sid, _, path, model, _, stamp = info
                 if not catalog.visible(app.s, sid, path):
                     continue
-                catalog.register(app.s, info)
+                sid = catalog.register(app.s, info)
                 if not app.s.get("override:" + sid) and not app.active(sid):
                     app.s.sql(
                         "update sessions set last=?,model=? where sid=? and path=? and last<?",
@@ -106,7 +107,7 @@ def listing(app, mode="main", query="", page=0, intent=None, focus=None, errors=
     if intent and intent[0] == "Заметка":
         lines.append(safe(intent[-1])[:260] or "Передача вложения или заметки")
     if errors:
-        lines.append("Недоступен клиент · " + ", ".join(errors) + " · показан архив")
+        lines.append("Недоступен клиент · " + ", ".join(errors) + " · показаны сохранённые названия")
     if mode == "find":
         lines.append("🔍 " + safe(query)[:110])
     keys = []
@@ -145,7 +146,7 @@ def last_answer(app, sid):
     if sid.startswith("new-"):
         return "Ответь на это сообщение, чтобы начать работу."
     try:
-        pair = catalog.latest_message(r["h"], sid)
+        pair = catalog.latest_message(app.s, sid)
     except (
         ValueError,
         TypeError,
@@ -155,17 +156,14 @@ def last_answer(app, sid):
         subprocess.TimeoutExpired,
         queue.Empty,
     ):
-        pair = None
-    if not pair or pair[0] != "assistant":
-        pair = app.s.one(
-            "select role,body from history where sid=? and role='assistant' order by at desc,rowid desc limit 1",
-            sid,
-        )
-    text = pair[1] if pair else r["preview"] or "Пока нет ответа."
+        from i18n import ui_text
+        return ui_text(app.s,"История недоступна. Проверь клиент и повтори.")
+    text = pair[1] if pair else "Пока нет сообщений."
     return safe(re.sub(r"<voice>.*?</voice>", "", text, flags=re.DOTALL).strip())
 
 
 def content(app, sid):
+    from i18n import current,label as translated
     s = app.s
     row = app.session(sid)
     head = header(row, {"badge": badge(s, sid)})
@@ -175,9 +173,12 @@ def content(app, sid):
         + escape(safe(display_title(row))[:120])
     )
     head += (
-        "\n" + RIGHTS[row["mode"]] + " · " + MODES[s.get("voice:" + sid) or s.get("voice", "both")]
+        "\n" + translated(RIGHTS[row["mode"]],current(s)) + " · " + translated(MODES[s.get("voice:" + sid) or s.get("voice", "both")],current(s))
     )
-    return pages(last_answer(app, sid), head)
+    body = last_answer(app, sid)
+    if sid.startswith("new-"):
+        body=translated(body,current(s))
+    return pages(body, head)
 
 
 def controls(app, sid):
@@ -289,20 +290,24 @@ def preview(app, sid, mode, query, intent, part):
     )
 
 
-def history(app, sid, index, part=0):
-    rows = list(
-        app.s.sql(
-            "select role,body,at from history where sid=? order by at desc,rowid desc limit 2 offset ?",
-            sid,
-            index,
-        )
-    )
+def history(app, sid, index, part=0, expected=None):
+    import drivers
+    try:
+        window=drivers.read(app.s,sid,max(0,index-1),3 if index else 2)
+        page=window[1:] if index else window
+        if expected and (not page or page[0]["id"]!=expected):
+            return app.say("История изменилась или сообщение удалено.",
+                           [("К последним сообщениям","history_view",sid,0),CLOSE],menu=True)
+        rows=[(r["role"],r["body"],r["at"]) for r in page]
+    except (Offline,OSError,ValueError,TypeError,KeyError,subprocess.TimeoutExpired,queue.Empty):
+        return app.say("История недоступна. Проверь клиент.",
+                       [("Повторить","history_view",sid,index,part,expected),CLOSE],menu=True)
     keys = []
-    if index:
-        keys.append(("Новее", "history_view", sid, index - 1))
+    if index and window:
+        keys.append(("Новее", "history_view", sid, index - 1,0,window[0]["id"]))
     if len(rows) > 1:
-        keys.append(("Старше", "history_view", sid, index + 1))
-    text = "Архив пока пуст."
+        keys.append(("Старше", "history_view", sid, index + 1,0,page[1]["id"]))
+    text = "Здесь пока нет сообщений."
     if rows:
         role, body, at = rows[0]
         parts = pages(
@@ -312,7 +317,7 @@ def history(app, sid, index, part=0):
         part = max(0, min(part, len(parts) - 1))
         text = parts[part]
         nav = [
-            (title, "history_view", sid, index, n)
+            (title, "history_view", sid, index, n,page[0]["id"])
             for title, n in (("‹ Страница", part - 1), ("Страница ›", part + 1))
             if 0 <= n < len(parts)
         ]
@@ -336,7 +341,9 @@ def connect(app, sid):
         if app.active(sid):
             return app.say("Сессия занята, проверь диалоги.", menu=True)
         try:
-            info, anchor, _, requests, _status = pickup.snapshot(row["h"], sid)
+            from drivers import external
+            remote=external(s,sid)
+            info, anchor, _, requests, _status = pickup.snapshot(row["h"], remote)
         except (
             ValueError,
             TypeError,
@@ -347,7 +354,7 @@ def connect(app, sid):
             queue.Empty,
         ):
             return app.say("Не удалось сверить сессию. Проверь клиент.", menu=True)
-        if info[0] != sid or info[2] != row["path"]:
+        if info[0] != remote or info[2] != row["path"]:
             return app.say("Сессия изменилась.", menu=True)
         state = channels.set_channel(s, sid, True, owner=app.owner, anchor=anchor, origin="pickup")
         if requests:

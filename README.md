@@ -1,0 +1,61 @@
+# Harness Bridge 0.1.0
+
+**English** · [Русский](README.ru.md) · [Agent guide](HARNESS-GUIDE.md) · [Components and licenses](NOTICES.md)
+
+Work with your own Codex and OpenCode sessions in a private Telegram chat. Browse a project, start or resume a conversation, answer questions, send files, and continue on the computer. Each installation belongs to one Telegram account. You need one working client. Local inference providers are configured in the client.
+
+**While Harness Bridge is running, anyone with access to your Telegram account can give your agents tasks within their granted permissions. Closing the terminal leaves the bridge running in the background. To stop accepting new tasks, stop the bridge on your computer.**
+
+## Install from an archive
+
+1. Download the matching ZIP for Windows x64 or tar.gz for Linux x86-64 from [Releases](https://github.com/EgorKorotaev/harness-bridge/releases). Compare the SHA-256 digest with the release asset. Extract the entire archive into a new permanent directory. Python and the bridge libraries are included. Keep the launcher, `current` file and `versions` directory together.
+2. Open a terminal there. On Windows run `.\harness-bridge.cmd start`. On Linux run `./harness-bridge start`. On Windows you can add `--tray` to request the optional tray. No administrator account, scheduler, graphical session or browser is needed for the terminal workflow.
+3. Check the detected clients. Set `HARNESS_BRIDGE_CODEX` or `HARNESS_BRIDGE_OPENCODE` to an absolute executable path before launch to override detection. Use an executable rather than a shell wrapper. On Linux the program must be executable. If a client has no models, configure the client and check its own status.
+4. Create a dedicated bot in [BotFather](https://t.me/BotFather). Enter its token at the hidden terminal prompt. Open the displayed link, press Start, send the eight-digit code from the terminal and confirm in that same private chat. A code lasts five minutes with up to five attempts. Cancel with Ctrl+C. Start again for a new code. Keep the token and code out of agent conversations.
+5. The terminal returns once the receiver has started. Run `status` with the same launcher from a second terminal. A single receiver owns the bot. After reboot, start it manually.
+
+The bot must be free of other receivers and webhooks. Existing conflicting menus are preserved. To replace a lost token for the same bot, stop the bridge and run `pair` locally. This preserves project bindings and notes. If Windows cannot protect the token, repeat setup under your own interactive Windows login. On Linux use an owner-only data directory.
+
+## Ask an agent to set it up
+
+> Install Harness Bridge from https://github.com/EgorKorotaev/harness-bridge using HARNESS-GUIDE.md for this version. Find the official release for my OS, verify its digest and extract it under my account. Check the installed clients and offer optional Agent Voice. Leave my provider settings and startup configuration unchanged. Stop before token entry and tell me how to complete the private pairing and undo the installation.
+
+## First conversation
+
+- In Telegram open /new, select a client and check the folder, model and access. You can paste an absolute path in a reply to the folder picker. Confirm creation only after checking the displayed path. A draft can be reopened later. New conversations start with basic access.
+- Reply to the conversation card to start the first turn. Reply again to its result to keep working in the same session. A standalone message becomes a local note. Reply to a note with /chats to choose its recipient. Reply to the agent or your own request with /chats for conversation settings.
+- /chats lists conversations. From computer and /find use metadata. Open history to read messages directly from the selected client. The client must be available. Browsing alone keeps the existing delivery channel. Continue on computer disconnects Telegram delivery. Finish and clear removes known Telegram messages for that conversation where Telegram allows it.
+- /status shows delivery problems. Retrying an uncertain delivery may create a second message. It does not start the task again. /stop interrupts a selected turn and pauses its queue. Use /access and /revoke to manage grants. /help covers attachments, queue controls, cleanup and supported commands.
+- The interface follows Telegram by default. Change it in More → General settings → Interface language. User prompts and model responses keep their original language.
+
+## Stop, update and remove
+
+Use `status` or `stop` in place of `start`. Stop disconnects the receiver. Independent client work can continue. Check the per-session summary for transfers that need review. When you return, results completed during the absence stay in client history. A network interruption while the bridge is running preserves pending delivery.
+
+Once a day the receiver checks GitHub Releases. Accept the displayed version, defer it for a day or skip it. The updater verifies the archive, waits for current work, switches the version pointer and starts the receiver. Startup failure triggers rollback. A Git checkout receives a release link. To update manually, stop, extract the new archive to a separate directory and start it. Keep the previous directory for recovery.
+
+Optional MCP tools expose notes, history and delivery to your client. Run `mcp codex on` or `mcp opencode on` with the same launcher. The command keeps a backup beside an existing config and refuses conflicting registrations. Use `off` before moving or deleting the installation. Keep backups private. On uninstall stop the receiver, remove the program directory and retain your data unless you intend to delete it separately.
+
+Data defaults to `%LOCALAPPDATA%\harness-bridge` or `$XDG_DATA_HOME/harness-bridge` (fallback `~/.local/share/harness-bridge`). Override with `HARNESS_BRIDGE_HOME`. The bridge keeps routing IDs, settings, notes and their files. Unconfirmed delivery may temporarily retain content. Outgoing file links must resolve inside the session project. Use `HARNESS_BRIDGE_EXCLUDE` for an additional case-insensitive regular expression excluding paths or text. Keep sensitive projects outside agent access.
+
+## Optional speech
+
+Install [Agent Voice 0.2.0](https://github.com/EgorKorotaev/agent-voice) separately. Select it during setup or use `voice auto`, `voice off` or `voice /absolute/path/to/agent-voice`. The bridge can synthesize locally with the installed environment or use a compatible loopback service. It encodes Ogg/Opus and handles delivery itself. Speech synthesis is Russian. Input audio support depends on the selected Codex model. OpenCode can receive an audio file with a text instruction. Automatic transcription is not guaranteed. If synthesis fails, delivery falls back to text.
+
+## From source
+
+Install [uv](https://docs.astral.sh/uv/) for your account. From a clean checkout run the following.
+
+```sh
+uv venv --python 3.13
+uv pip install -r requirements.txt
+uv run --no-project --active python -m unittest discover
+```
+
+Use the launcher above or run `.venv/bin/python cli.py start` on Linux and `.venv\Scripts\python.exe cli.py start` on Windows. The source launcher uses the local environment. Build packages with `build_release.py` from that environment. See [the build guide](NOTICES.md).
+
+## Compatibility and license
+
+Development checks used Windows x64, Ubuntu x86-64 under WSL, Codex CLI 0.177.1 and 0.169.0, and OpenCode 2.5.0. Client APIs may change. OpenCode does not expose a confirmed goal status in the tested schema. Codex goal cards depend on Telegram pin permissions. Review is experimental. See [test boundaries](NOTICES.md).
+
+The source is licensed under [GPL-3.0-only](LICENSE). Personal and commercial use are permitted. We chose this license so recipients of distributed modifications can inspect, modify and share them on the same terms. Third-party components retain their own licenses.

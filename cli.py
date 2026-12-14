@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sys
 import time
+import voice_install
 
 from background import HERE, alive, spawn, wait_for
 from clients import Bot, Offline
@@ -49,7 +50,8 @@ def local(ru, en):
 
 
 def clients():
-    return {h: executable(h) for h in ("codex", "opencode")}
+    from drivers import ADAPTERS
+    return {h: adapter.installed() for h,adapter in ADAPTERS.items()}
 
 
 def describe(s):
@@ -60,14 +62,24 @@ def describe(s):
     print(local("Данные", "Data"), DATA)
     for h, path in clients().items():
         print(h, path or local("не найден", "not found"))
-    print("Agent Voice", os.getenv("HARNESS_BRIDGE_VOICE") or local("не подключён", "optional"))
+    print("Agent Voice", s.get("voice_python") or voice_install.find() or local("не подключён", "optional"))
     if running:
         print("PID", runtime["pid"], "· Telegram", runtime["connection"],
               "·", local("заданий", "jobs"), runtime["active"])
         if time.time() - runtime["at"] > 30:
             print(local("Давно нет ответа процесса.", "Process heartbeat overdue."))
+        for h in clients():
+            check=s.get("client_status:"+h)
+            if check:
+                print(h, check["state"], "·", local("моделей", "models"),check["count"])
+        if s.get("menu")=="conflict":
+            print(local("Команды бота отличаются. Меню оставлено как есть.",
+                        "Existing bot commands differ. Menu preserved."))
     elif s.get("last_fault"):
-        print(local("Последняя ошибка", "Last issue"), s.get("last_fault"))
+        fault=s.get("last_fault")
+        print(local("Последняя ошибка", "Last issue"),local(*ERRORS[fault]) if fault in ERRORS else fault)
+    if s.get("update_status"):
+        print(s.get("update_status"))
     return running
 
 
@@ -105,6 +117,29 @@ def explain(exc):
                                   "Unable to connect. Check network and configuration."))), file=sys.stderr)
 
 
+def configure_voice(s,choice,prompt=False):
+    found=voice_install.find(None if choice=="auto" else choice)
+    if found and choice!="off":
+        compatible=voice_install.inspect(found)
+        if not compatible:
+            print(local("Проверь версию Agent Voice и модель.","Check the Voice version and model."))
+            if not prompt:
+                return 2
+        if compatible and (not prompt or (sys.stdin.isatty() and
+                input(local("Подключить Agent Voice? [д/Н] ","Connect Agent Voice? [y/N] ")).lower() in ("д","y"))):
+            s.put("voice_python",str(found))
+            s.put("voice","both")
+            return 0
+    elif choice!="off":
+        print(local("Для голоса установи Agent Voice отдельно.","For speech install Agent Voice separately."),
+              "https://github.com/EgorKorotaev/agent-voice")
+        if not prompt:
+            return 2
+    s.put("voice_python","off")
+    s.put("voice","text")
+    return 0
+
+
 def start(s, tray=False):
     if describe(s):
         return 0
@@ -113,6 +148,8 @@ def start(s, tray=False):
                     "Add a client to PATH or set its executable via"),
               "HARNESS_BRIDGE_CODEX / HARNESS_BRIDGE_OPENCODE")
         return 2
+    if s.get("voice_python") is None:
+        configure_voice(s,"auto",prompt=True)
     setup(s)
     child = spawn("receiver.py")
     wait_for(lambda: alive(s.get("runtime")) or child.poll() is not None, 18)
@@ -147,6 +184,8 @@ def stop(s):
     print(local("Мост остановлен.", "Bridge stopped."))
     for entry in s.get("remaining", []):
         print(*entry)
+    for row in s.sql("select h,sid,turn,state from jobs where state in ('running','stopping','accepted','unknown')"):
+        print(*row)
     return 0
 
 
@@ -192,12 +231,32 @@ def main():
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--tray", action="store_true")
     parser.add_argument("command", nargs="?", default="start",
-                        choices=["start","stop","status","pair","restart","revoke","pause",
+                        choices=["start","stop","status","pair","restart","revoke","pause","voice","mcp",
                                  "exit","settings","folder","stats","log"])
+    parser.add_argument("value",nargs="?",default="auto")
+    parser.add_argument("operation",nargs="?",choices=["on","off"])
     args = parser.parse_args()
     try:
         s = Store()
         try:
+            if args.command=="mcp":
+                import register
+                if args.value not in ("codex","opencode") or not args.operation:
+                    parser.error("mcp {codex,opencode} {on,off}")
+                if not clients().get(args.value):
+                    print(local("Клиент не найден.","Client not installed."))
+                    return 2
+                target=register.settings(args.value)
+                try:
+                    backup=register.change(target,args.operation=="on")
+                except (ValueError,TypeError,AttributeError,RuntimeError):
+                    print(local("Конфликт настроек. Файл сохранён без изменений.",
+                                "Configuration conflict. File kept unchanged."))
+                    return 2
+                print(target,backup or "")
+                return 0
+            if args.command=="voice":
+                return configure_voice(s,args.value)
             return run(args.command, s, args.tray)
         finally:
             s.db.close()

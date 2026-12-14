@@ -43,8 +43,8 @@ class Recovery(Engine):
             and m.get("date", s.now()) < s.get("cutoff", 0)
         )
         if stale:
-            s.sql("update inbox set state='ignored' where id=?", row["id"])
             if not m:
+                s.sql("update inbox set state='ignored' where id=?", row["id"])
                 return
             text = m.get("text", m.get("caption", "")).strip()
             if not forwarded(m) and (text.startswith("/") or "reply_to_message" in m):
@@ -52,6 +52,7 @@ class Recovery(Engine):
                 if row["state"] != "historical" and not s.get("pause") and not s.get("prompted"):
                     s.put("ask_review", True)
             else:
+                s.sql("update inbox set state='ignored' where id=?", row["id"])
                 self.note(
                     m["message_id"],
                     dict(

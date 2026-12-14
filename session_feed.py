@@ -228,7 +228,8 @@ def run_oc(stop):
                 if not state.get("anchor"):
                     continue
                 try:
-                    rows, questions = fetch(ses, state)
+                    from drivers import external
+                    rows, questions = fetch(dict(ses,sid=external(s,sid)), state)
                     if stop.is_set():
                         break
                     s.atomic(process, app, ses, state, rows, questions)

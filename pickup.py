@@ -10,32 +10,20 @@ import channels
 
 
 def candidates(s, h):
-    # No trust based on the title, last activity or model alone.
-    for row in s.sql(
-        """select x.sid,max(i.at) at,x.path,x.title from sessions x join history i using(sid)
-        where x.h=? and i.role='user'
-        and not exists(select 1 from jobs j where j.sid=x.sid and j.mid is not null
-                     and (j.at-2<=i.at and j.updated+2>=i.at or i.id=x.h||':'||x.sid||':'||j.turn))
-        group by x.sid order by at desc""",
-        h,
-    ):
-        if visible(s, row["sid"], row["path"]):
+    for row in s.sql("select sid,last as at,path,title from sessions where h=? order by last desc",h):
+        if visible(s,row["sid"],row["path"]):
             yield row
 
 
 def recent(s, h):
-    known = {r["sid"]: r["at"] for r in candidates(s, h)}
     rows = sorted(discover(h), key=lambda r: r[5], reverse=True)
     best = None
     client = Codex() if h == "codex" else None
     try:
-        # Refresh the head even before the next background history index.
         for sid, _, path, model, title, stamp in rows:
             if best and stamp < best[0]:
                 break
             if not visible(s, sid, path) or s.get("qa:" + sid):
-                continue
-            if s.get("indexed:" + sid) == stamp and sid not in known:
                 continue
             if s.one("select 1 from jobs where sid=? and state in ('running','stopping')", sid):
                 continue
@@ -71,8 +59,8 @@ def recent(s, h):
                 ):
                     continue
                 if not best or at > best[0]:
-                    best = (at, sid, path, title, status)
-                    register(s, (sid, h, path, model, title, stamp))
+                    local=register(s, (sid, h, path, model, title, stamp))
+                    best = (at, local, path, title, status)
                 break
         return best
     finally:
@@ -177,10 +165,12 @@ def attach(app, h, sid, path):
     if channels.get(s, sid).get("on") or app.active(sid):
         return app.say("Сессия уже подключена или занята мостом.", menu=True)
     try:
-        info, anchor, answer, requests, status = snapshot(h, sid)
+        from drivers import external
+        remote=external(s,sid)
+        info, anchor, answer, requests, status = snapshot(h, remote)
     except Exception:
         return app.say("Не удалось сверить сессию. Проверь клиент.", menu=True)
-    if info[0] != sid or info[2] != path:
+    if info[0] != remote or info[2] != path:
         return app.say("Сессия изменилась.", menu=True)
     state = channels.set_channel(s, sid, True, owner=app.owner, anchor=anchor, origin="pickup")
     s.put("selected:" + h, sid)
@@ -220,13 +210,15 @@ def review_previous(app, h, sid, deliver=False):
     if not job:
         return app.say("Нет подтверждённого запроса.", menu=True)
     try:
-        info, _, _, questions, status = snapshot(h, sid)
-        if info[2] != ses["path"] or info[0] != sid:
+        from drivers import external
+        remote=external(s,sid)
+        info, _, _, questions, status = snapshot(h, remote)
+        if info[2] != ses["path"] or info[0] != remote:
             raise Offline("session")
         if h == "opencode":
             from session_feed import newer
 
-            rows = newer(oc, "session/" + sid + "/", job["turn"])
+            rows = newer(oc, "session/" + remote + "/", job["turn"])
             idle = next((i for i, x in enumerate(rows) if x["type"] == "idle"), len(rows))
             answers = [
                 (r["id"], text_of(r))
@@ -240,7 +232,7 @@ def review_previous(app, h, sid, deliver=False):
             try:
                 answers = [
                     (r["id"] + ":" + a["id"], a["text"])
-                    for r in turns(c, sid, job["turn"])[1:]
+                    for r in turns(c, remote, job["turn"])[1:]
                     if r["status"] == "completed"
                     for a in r["items"]
                     if a["type"] == "agentMessage"

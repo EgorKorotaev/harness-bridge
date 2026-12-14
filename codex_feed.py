@@ -89,19 +89,21 @@ def run_codex(stop):
                 try:
                     if not c:
                         c = Codex()
-                    thread = c.call("thread/read", threadId=sid, includeTurns=False)["thread"]
+                    from drivers import external
+                    remote=external(s,sid)
+                    thread = c.call("thread/read", threadId=remote, includeTurns=False)["thread"]
                     if (
-                        thread["id"] != sid
+                        thread["id"] != remote
                         or project(thread["cwd"]) != Path(ses["path"])
                         or thread.get("parentThreadId")
                     ):
                         raise Offline("Ветка изменилась")
-                    turns = recent(c, sid, state["anchor"])
+                    turns = recent(c, remote, state["anchor"])
                     if stop.is_set():
                         break
                     try:
                         from goal_cards import sync
-                        goal = c.call("thread/goal/get",threadId=sid).get("goal")
+                        goal = c.call("thread/goal/get",threadId=remote).get("goal")
                         if not stop.is_set():
                             s.atomic(sync,s,sid,goal)
                     except (Offline,KeyError):

@@ -146,8 +146,8 @@ class Chat(Case):
         self.assertEqual(describe("codex", dict(r, name="Точное имя"))[4], "Точное имя")
         self.assertNotIn("123456789", describe("codex", dict(r, preview=""))[4])
         register(self.s, (r["id"], "codex", str(ROOT), "model", "123456789", 1))
-        self.s.sql("insert into history values('a',?,1,'user','Старое название')", r["id"])
-        self.assertEqual(self.app.session(r["id"])["title"], "Старое название")
+        register(self.s,describe("codex",dict(r,name="Имя из клиента")))
+        self.assertEqual(self.app.session(r["id"])["title"], "Имя из клиента")
 
     def test_provider_warmup(self):
         from catalog import models
@@ -214,12 +214,11 @@ class Chat(Case):
     def test_fallback_and_private(self):
         register(self.s, ("test-id", "opencode", str(ROOT), "model", "Имя", self.t))
         ses = self.app.session("test-id")
-        self.s.sql("insert into history values('a','test-id',1,'user',?)", "я" * 720)
+        self.s.sql("update sessions set preview='old' where sid='test-id'")
         with patch("catalog.latest_message", side_effect=OSError) as read:
             preview = self.app.context(ses)
-            self.assertIn("Из архива · Ты", preview)
-            self.assertTrue(preview.endswith("…"))
-            self.assertEqual(len(preview.splitlines()[-1]), 600)
+            self.assertIn("История недоступна",preview)
+            self.assertNotIn("old",preview)
             self.s.put("private:test-id", True)
             self.assertFalse(self.app.context(ses))
             read.assert_called_once()

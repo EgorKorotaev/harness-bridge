@@ -14,7 +14,9 @@ from store import uid
 from voice import MODES, VOICES
 
 RIGHTS = {"base": "Базовый", "auto": "В пределах проекта", "full": "Полный"}
-H = {"codex": "Codex", "opencode": "OpenCode"}
+from drivers import ADAPTERS
+from i18n import current,label as translated,tr
+H = {k: v.title for k,v in ADAPTERS.items()}
 WARN = "⚠️ Полный доступ\nАгент сможет выполнять команды и изменять файлы за пределами проекта без отдельных подтверждений. Ты принимаешь ответственность за последствия?"
 CLOSE = ("Закрыть", "close")
 
@@ -27,7 +29,7 @@ def defaults(s, h, row=None):
         "h": h,
         "path": str(path),
         "suggested": not row and not path.exists(),
-        "model": row["model"] if row else "",
+        "model": row["model"] if row else s.get("default_model:"+h,""),
         "mode": "base",
         "voice": s.get("voice:" + row["sid"]) if row else None,
         "clean": s.get("auto_clean:" + row["sid"]) if row else None,
@@ -39,10 +41,12 @@ def proposals(app):
     lines = ["＋ Новый диалог"]
     keys = []
     for h, title in H.items():
+        if app.s.get("bot_id") and not ADAPTERS[h].installed():
+            continue
         d = app.s.get("draft:" + h)
         option = d or defaults(app.s, h)
         info = (
-            f"{Path(option['path']).name} · {option['model'] or 'Выбери модель'}"
+            f"{Path(option['path']).name} · {option['model'] or translated('Выбери модель',current(app.s))}"
             if visible(app.s, "", option["path"]) or option.get("suggested")
             else "Выбери проект"
         )
@@ -186,7 +190,7 @@ def sheet(app, target, field="", page=0, query="", notice=""):
     model, variant = split(d)
     lines = [head]
     if notice:
-        lines.append(notice)
+        lines.append(translated(notice,current(s)))
     keys = []
     route = None
     if field == "path" and draft:
@@ -203,7 +207,7 @@ def sheet(app, target, field="", page=0, query="", notice=""):
             except OSError:
                 root = None
         lines.append("📂 " + (str(root) if root else "Папка недоступна"))
-        lines.append("Ответь полным путём или именем новой подпапки.")
+        lines.append(translated("Ответь полным путём или именем новой подпапки.",current(s)))
         if root:
             keys.append(pick("Выбрать эту папку", "path", str(root)))
             if root.parent != root:
@@ -230,7 +234,7 @@ def sheet(app, target, field="", page=0, query="", notice=""):
             if h == "opencode":
                 names = catalog.ranked_models(s, names)
             names = [n for n in names if all(t in n.casefold() for t in query.casefold().split())]
-            lines.append("Модель · " + str(len(names)) + "\nПоиск — ответь на карточку текстом")
+            lines.append(tr(s,"ui.model_count_reply_to_this_card_to_search",count=len(names)))
             for n, name in enumerate(names[page * 6 : page * 6 + 6], 1):
                 lines.append(f"{n}. {safe(name)[:160]}")
             nums = [
@@ -261,30 +265,29 @@ def sheet(app, target, field="", page=0, query="", notice=""):
         ]
     elif field == "access":
         lines.append(
-            "Сейчас · "
-            + RIGHTS[d["mode"]]
-            + "\nПовышение до завершения диалога или отзыва. Ограничения клиента сохраняются."
+            tr(s,"ui.current_mode",mode=translated(RIGHTS[d["mode"]],current(s)))
+            + "\n"+translated("Повышение до завершения диалога или отзыва. Ограничения клиента сохраняются.",current(s))
         )
         keys = [pick(v, "mode", k) for k, v in RIGHTS.items()]
     else:
         if draft and not notice:
             problem = check(s, d)
             if problem:
-                lines.append(problem)
+                lines.append(translated(problem,current(s)))
         if not draft:
             lines.append("📂 " + safe(d["path"]))
         if not draft and app.active(target):
-            lines.append("Ход выполняется. Новая модель и вариант — со следующего запроса.")
+            lines.append(translated("Ход выполняется. Новая модель и вариант — со следующего запроса.",current(s)))
         if draft:
             if visible(s, "", d["path"]) or d.get("suggested"):
-                lines.append(("Создать папку · " if d.get("suggested") else "📂 ") + d["path"])
+                lines.append(tr(s,"ui.create_folder_path",path=d["path"]) if d.get("suggested") else "📂 "+d["path"])
             keys.append(
                 tab(
                     "📂 " + (Path(d["path"]).name if visible(s, "", d["path"]) else "Выбери папку"),
                     "path",
                 )
             )
-        lines.append(safe(d["model"]) or "Модель не выбрана")
+        lines.append(safe(d["model"]) or translated("Модель не выбрана",current(s)))
         voice = d["voice"] or s.get("voice", "both")
         clean = d["clean"] if d["clean"] is not None else s.get("global_clean")
         keys += [
@@ -310,11 +313,12 @@ def sheet(app, target, field="", page=0, query="", notice=""):
                     else ("📡 Подключить", "ui_connect", target)
                 )
             keys.append(CLOSE)
-        return app.say("\n".join(lines), keys, menu=True)
+        return app.say("\n".join(lines), keys, menu=True,localize=False)
     return app.say(
         "\n".join(lines),
         keys + [back, CLOSE],
         menu=True,
+        localize=False,
         route={"input_model": target} if field == "model" else route,
     )
 
@@ -409,10 +413,9 @@ def global_voice(app, h=None):
         text = H[h] + " · " + s.get("speaker:" + h, "aidar" if h == "codex" else "baya")
     else:
         text = (
-            "Общий режим · "
-            + MODES[s.get("voice", "both")]
+            tr(s,"ui.global_mode_mode",mode=translated(MODES[s.get("voice","both")],current(s)))
             + "\nОтражение повторяет формат ввода. Для одного диалога отправь /voice через Reply."
         )
         keys = [(v, "global_voice", None, k) for k, v in MODES.items()]
-        keys.append([("Диктор " + title, "global_voice", k, None) for k, title in H.items()])
+        keys.append([(tr(s,"ui.name_speaker",name=title), "global_voice", k, None) for k, title in H.items()])
     return app.say(text, keys + [CLOSE], menu=True)

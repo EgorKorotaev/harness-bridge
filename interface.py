@@ -130,6 +130,7 @@ class Interface(WorkQueue):
             return self.say(
                 "Общие настройки",
                 [
+                    ("🌐 Язык интерфейса","language","show"),
                     ("Голос и дикторы", "open_ui", "voice"),
                     ("Автоочистка", "global_clean"),
                     ("‹ Ещё", "open_ui", "more"),
@@ -187,7 +188,9 @@ class Interface(WorkQueue):
                 + [("‹ Меню", "home"), CLOSE],
                 menu=True,
             )
-        title, body = GUIDE[page]
+        from i18n import tr
+        title=tr(self.s,f"guide.{page}.title")
+        body=tr(self.s,f"guide.{page}.body")
         nav = [
             (txt, "guide", i)
             for txt, i in (("←", page - 1), ("→", page + 1))
@@ -199,6 +202,18 @@ class Interface(WorkQueue):
 
     def action(self, op, *a):
         s = self.s
+        if op == "language":
+            from i18n import tr
+            choices={"auto":tr(s,"ui.automatic"),"ru":"Русский","en":"English"}
+            if a[0] in choices:
+                s.put("language",a[0])
+                return self.open_ui("general")
+            return self.say("Язык интерфейса",[
+                (("✓ " if s.get("language","auto")==k else "")+label,"language",k)
+                for k,label in choices.items()]+[("⚙ Общие настройки","open_ui","general"),CLOSE],menu=True)
+        if op == "install_release":
+            from updates import choose
+            return choose(self,*a)
         if op == "parked":
             q = s.one("select * from questions where id=? and state='parked'", a[0])
             if not q or not self.allowed(q["sid"]) or q["job"] not in self.live or self.job(q["job"])["state"]!="running":
@@ -397,6 +412,9 @@ class Interface(WorkQueue):
                 lines.append(badge(s,r[0]) + " · не удалось обновить закрепление цели")
         if s.get("menu") == "conflict":
             lines.append("У бота другое меню. Команды сохранены без изменений.")
+        last=s.one("select kind from events where kind in ('voice','voice_failed') order by at desc,rowid desc limit 1")
+        if last and last[0]=="voice_failed":
+            lines.append("Голос недоступен. Проверь модель Silero и Agent Voice 0.2 на ПК. Затем подключи Voice заново через harness-bridge voice auto.")
 
         lines.append(
             "Codex · " + ("клиент установлен" if executable("codex") else "клиент не найден")

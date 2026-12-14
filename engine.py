@@ -30,6 +30,8 @@ class Engine(Interactive):
 
         close_queue(s, job["id"])
         t = Turn(ses, self.events)
+        import drivers
+        t.session["remote_id"] = drivers.external(s,t.sid)
         t.durable = True
         body = json.loads(job["body"])
         t.session["goal"] = bool(body.get("goal"))
@@ -84,6 +86,8 @@ class Engine(Interactive):
     def bind(self, old, sid, model, rights):
         s = self.s
         h = self.session(old)["h"]
+        import drivers
+        sid = drivers.bind(s,h,sid)
         if old != sid:
             for table in (
                 "sessions",
@@ -233,6 +237,8 @@ class Engine(Interactive):
             self.say(title, keys + [("Отмена", "cancel", j)], mid)
         elif kind == "bound":
             self.bind(sid, **d)
+            if j in self.live and hasattr(self.live[j],"worker"):
+                self.live[j].sid = self.job(j)["sid"]
         elif kind == "reserve":
             if d["steer"]:
                 s.put("steers:" + j, s.get("steers:" + j, []) + [d["key"]])
@@ -338,7 +344,20 @@ class Engine(Interactive):
             saved = self.s.get("recovered:" + j)
             if job["state"] != "done" or not saved:
                 return self.say("Результат уже выдан или недоступен.")
-            self.deliver(job, *saved, True)
+            from oc_history import History
+            from clients import oc
+            from drivers import external
+            try:
+                probe = Turn(self.session(sid), self.events)
+                probe.sid = external(self.s,sid)
+                probe.verify_session()
+                history = History(job["turn"], self.s.get("steers:"+j,[]))
+                history.poll(oc, "session/"+probe.sid+"/", probe)
+                if history.outcome != "succeeded" or not history.answer:
+                    return self.say("Ответ больше недоступен.")
+            except Exception:
+                return self.say("Не удалось прочитать ответ из OpenCode. Повтори позже.")
+            self.deliver(job,safe(history.answer),probe.metrics,True)
             self.s.put("recovered:" + j, None)
             return
         if job["state"] != "unknown" or self.active(sid):
@@ -418,9 +437,8 @@ class Engine(Interactive):
             j,
         )
         s.sql(
-            "update sessions set last=?,preview=? where sid=?",
+            "update sessions set last=?,preview=null where sid=?",
             s.now(),
-            safe(text)[:90],
             sid,
         )
         if s.get("quiet_job:" + j):
@@ -428,7 +446,7 @@ class Engine(Interactive):
         elif success and s.get("live_final:" + j):
             pass
         elif is_oc and getattr(worker, "found_finished", False) and success:
-            s.put("recovered:" + j, [safe(text), metrics])
+            s.put("recovered:" + j, True)
             self.say(
                 "OpenCode · ход завершён.",
                 [("Получить результат", "oc_result", j)],

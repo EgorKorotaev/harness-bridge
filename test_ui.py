@@ -380,8 +380,8 @@ class UI(Case):
         self.assertEqual(self.a.job(new)["state"], "queued")
 
     def test_history_pages(self):
-        self.s.sql("insert into history values('m','x',12,'assistant',?)", "abcdefgh " * 1000)
-        dialogs.history(self.a, "x", 0)
+        with patch("drivers.read",return_value=[dict(id="m",at=12,role="assistant",body="abcdefgh "*1000)]):
+            dialogs.history(self.a, "x", 0)
         body = self.out()
         self.assertIn("Страница ›", str(body))
         self.assertIn("[1/", body["text"])

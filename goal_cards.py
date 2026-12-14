@@ -47,6 +47,14 @@ def sync(s, sid, goal):
         retire(s,sid)
         state = None
     if state and digest == state["digest"]:
+        if state.pop("pending",None) is not None:
+            s.put(key(sid),state)
+        if (state.get("mid") and s.get("pin_error:"+sid)=="pinChatMessage"
+                and state.get("retry_at",0)<=s.now()):
+            state["retry_at"]=s.now()+300
+            s.put(key(sid),state)
+            s.send("pinChatMessage",dict(owner=owner,sid=sid,pin=state["token"],initiative=True),
+                   message_id=state["mid"],disable_notification=True)
         return
     if state and not state.get("mid"):
         # The previous send may already be on the wire. Edit it after confirmation.

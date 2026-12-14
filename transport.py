@@ -99,6 +99,8 @@ def transmit(s, bot, row):
             synth(body.pop("_speech"), body.pop("_speaker"), path)
             s.event("voice", route["sid"], seconds=round(time.monotonic() - before, 2))
             body.pop("_fallback")
+            body.pop("_text", None)
+            body.pop("_metrics", None)
         except Exception:
             s.event("voice_failed", route["sid"])
             raise ValueError("synthesis") from None
@@ -154,6 +156,11 @@ def drain(s, bot, callbacks=None):
         route = json.loads(row["route"]) or {}
         if route.get("pin") or route.get("retiring_pin"):
             s.put("pin_error:"+route["sid"],row["method"])
+            if row["method"]=="pinChatMessage":
+                key = "goal_pin:"+route["sid"]
+                state=s.get(key)
+                if state and state["token"] == route["pin"]:
+                    s.put(key,dict(state,retry_at=s.now()+300))
         s.sql(
             "update outbox set state=? where id=?",
             "cancelled"
@@ -202,7 +209,14 @@ def drain(s, bot, callbacks=None):
             v = Voice(s, bot.owner)
             job = v.job(route["job"])
             rid = route.get("rid", job["id"])
-            text, _, metrics = s.get("result:" + rid)
+            if route.get("combined"):
+                clean={k:v for k,v in body.items() if not k.startswith("_")}
+                clean["text"]=clean.pop("caption")
+                route.pop("combined",None)
+                s.sql("update outbox set method='sendMessage',state='ready',body=?,route=? where id=?",
+                      json.dumps(clean),json.dumps(route),row["id"])
+                return True
+            text,metrics=body["_text"],body["_metrics"]
             s.sql(
                 "update outbox set state='cancelled' where id=? or (state='held' and json_extract(route,'$.series')=?)",
                 row["id"],

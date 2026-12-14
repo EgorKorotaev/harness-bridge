@@ -9,32 +9,11 @@ VOICES = ("aidar", "baya", "kseniya", "xenia", "eugene")
 MODES = {"text": "Текст", "voice": "Голос", "both": "Текст и голос", "mirror": "Отражение"}
 
 
-def synth(text, speaker, path):
-    home = ROOT / "agent-voice"
-    py = Path(os.environ["APPDATA"]) / "uv/python/cpython-3.12.15-windows-x86_64-none/python.exe"
-    if not py.exists():
-        py = home / ".venv/Scripts/python.exe"
-    env = dict(
-        os.environ,
-        PYTHONUTF8="1",
-        PYTHONPATH=os.pathsep.join(map(str, [home / "src", home / ".venv/Lib/site-packages"])),
-    )
-    try:
-        socket.create_connection(("127.0.0.1", 18765), timeout=0.4).close()
-        local = False
-    except OSError:
-        local = True
-    data = dict(local=local, text=text, speaker=speaker, path=str(path))
-    subprocess.run(
-        [py, Path(__file__).with_name("encode.py")],
-        env=env,
-        input=json.dumps(data).encode(),
-        creationflags=HIDDEN,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        timeout=180,
-        check=True,
-    )
+from voice_install import synth
+
+
+def without_speech(text):
+    return re.sub(r"<voice>.*?(?:</voice>|$)", "", text, flags=re.S).strip()
 
 
 def spoken(text):
@@ -143,19 +122,18 @@ class Voice(Media):
         body = json.loads(job["body"])
         mode = self.mode(sid, body) if success else "text"
         script = re.search(r"<voice>(.*?)</voice>", text, re.S)
-        if script:
-            text = text[: script.start()] + text[script.end() :]
+        text=without_speech(text)
         speech = spoken(script.group(1) if script else text)
         key = "result:" + rid
-        s.put(key, [text, speech, metrics])
+        s.put(key,True)
         if rid != job["id"]:
             s.put("parent:" + rid, job["id"])
             if not s.get("result:" + job["id"]):
-                s.put("result:" + job["id"], [text, speech, metrics])
+                s.put("result:" + job["id"], True)
         if job.get("compact") or job.get("snapshot"):
             mode = "text"
         if mode == "voice" and speech:
-            self.send_voice(job, speech, metrics, True)
+            self.send_voice(job, speech, metrics, text)
             extra = attachments_text(text)
             if extra:
                 self.send_text(job, extra, metrics, False, artifact=True)
@@ -232,19 +210,6 @@ class Voice(Media):
             else:
                 self.s.send("sendMessage", route, **body)
 
-    def toggle(self, route, op, label):
-        k = uid()
-        route["group"] = k
-        self.s.sql(
-            "insert into buttons values(?,?,?,?,?,null)",
-            k,
-            self.owner,
-            self.s.now() + 86400,
-            k,
-            json.dumps([op, route["job"], route.get("rid", route["job"])]),
-        )
-        return dict(reply_markup=dict(inline_keyboard=[[dict(text=label, callback_data=k)]]))
-
     def send_voice(self, job, speech, metrics, fallback):
         sid = job["sid"]
         route = self.result_route(job)
@@ -254,11 +219,12 @@ class Voice(Media):
             route,
             _speech=speech,
             _speaker=speaker,
-            _fallback=fallback,
+            _fallback=True,
+            _text=fallback,
+            _metrics=metrics,
             caption=header(self.session(sid), metrics),
             parse_mode="HTML",
             reply_parameters=dict(message_id=job["mid"], allow_sending_without_reply=True),
-            **self.toggle(route, "fulltext", "Полный текст"),
         )
 
     def missed_results(self):
@@ -323,15 +289,18 @@ class Voice(Media):
                 )
         elif item["method"] == "sendVoice" and not route.get("combined"):
             job = self.job(item["job"])
-            text, _, metrics = s.get("result:" + route.get("rid", job["id"]))
+            payload=json.loads(s.one("select body from outbox where id=?",ident)[0])
+            text,metrics=payload["_text"],payload["_metrics"]
             s.sql(
                 "update outbox set state='cancelled' where id=? or (state='held' and json_extract(route,'$.series')=?)",
                 ident,
                 series,
             )
-            self.send_text(
-                dict(job, rid=route.get("rid", job["id"]), series=uid()), text, metrics, False
-            )
+            retry=dict(job,rid=route.get("rid",job["id"]),series=uid())
+            for key in ("channel_epoch","backfill","compact","initiative"):
+                if key in route:
+                    retry[key]=route[key]
+            self.send_text(retry,text,metrics,False)
         else:
             s.sql("update outbox set state='ready' where id=?", ident)
         s.put("alert:" + str(ident), None)
@@ -351,18 +320,6 @@ class Voice(Media):
                 [(v, "voice", "speaker:" + a[0], v) for v in VOICES] + [("Закрыть", "close")],
                 menu=True,
             )
-        if op in ("speak", "fulltext"):
-            job = self.job(a[0])
-            rid = a[1] if len(a) > 1 else a[0]
-            if not job or self.s.get("parent:" + rid, rid) != a[0]:
-                return
-            job = dict(job, rid=rid, series=uid())
-            text, speech, m = self.s.get("result:" + rid)
-            if op == "speak":
-                self.send_voice(job, speech, m, False)
-            else:
-                self.send_text(job, text, m, False)
-            return
         if op == "voice":
             key, value = a
             self.s.put(key, value)

@@ -158,6 +158,8 @@ def show(app, mid, sid, name, arg, point, offset=0):
     if not usable(app, sid):
         return app.say("Диалог недоступен.", menu=True)
     ses = app.session(sid)
+    if ses["h"] not in ("codex","opencode") or app.s.get("external_id:"+sid):
+        return app.say("Действие недоступно для выбранного клиента.",menu=True)
     from dialog_state import badge
 
     head = badge(app.s, sid) + " " + label(ses)

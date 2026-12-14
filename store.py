@@ -21,6 +21,39 @@ def uid():
     return secrets.token_hex(10)
 
 
+def compact_update(update):
+    data=json.loads(json.dumps(update))
+    callback=data.get("callback_query")
+    msg=(callback or data).get("message",{})
+    if callback:
+        for key in ("text","caption","reply_markup","entities","caption_entities"):
+            msg.pop(key,None)
+    msg.pop("quote",None)
+    if "reply_to_message" in msg:
+        msg["reply_to_message"]={k:v for k,v in msg["reply_to_message"].items()
+            if k in ("message_id","from","chat","forward_origin","is_automatic_forward","via_bot")}
+    return data
+
+
+def inbox_metadata(raw):
+    """Keep provenance for Reply and cleanup, including only a known command name."""
+    data=json.loads(raw)
+    m=data.get("message",{})
+    info={k:m[k] for k in ("message_id","date","media_group_id") if k in m}
+    for who in ("from","chat"):
+        info[who]={k:v for k,v in m.get(who,{}).items() if k in ("id","type","is_bot")}
+    if "reply_to_message" in m:
+        info["reply_to_message"]={"message_id":m["reply_to_message"].get("message_id")}
+    if m.get("external_reply"):
+        info["external_reply"]=True
+    text=m.get("text","").strip()
+    if text.startswith("/"):
+        cmd=text.split(maxsplit=1)[0].split("@")[0].lower()
+        info["text"]=cmd if cmd in ("/goal","/review","/compact","/plan","/fork") or text in (
+            "/chats","/more","/actions","/settings") else "/"
+    return json.dumps({"update_id":data.get("update_id"),"message":info})
+
+
 class Store:
     def __init__(self, folder=DATA, clock=time.time):
         private_directory(folder)
@@ -28,11 +61,13 @@ class Store:
         self.now = clock
         self.db = sqlite3.connect(folder / "bridge.sqlite", isolation_level=None, timeout=10)
         self.db.row_factory = sqlite3.Row
+        self.db.create_function("bridge_metadata",1,inbox_metadata)
         if self.one("pragma user_version")[0] > 1:
             raise RuntimeError("New schema")
         self.db.executescript("""
         pragma journal_mode=WAL;
         pragma synchronous=FULL;
+        pragma secure_delete=ON;
         begin immediate;
         create table if not exists kv(k primary key,v);
         create table if not exists inbox(id integer primary key, at, body, state);
@@ -49,12 +84,19 @@ class Store:
         create index if not exists timeline on events(at);
         create table if not exists notes(id integer primary key,at,body,state);
         create table if not exists changes(note,at,sid,state,source);
-        create table if not exists history(id primary key,sid,at,role,body);
+        create table if not exists bindings(h,remote,sid unique,primary key(h,remote));
         create table if not exists questions(id primary key,job,sid,body,state);
         create table if not exists workers(id primary key,process,session,prepared);
         create table if not exists mailbox(seq integer primary key autoincrement,worker,kind,body,at);
         create index if not exists mail_by_worker on mailbox(worker,kind);
         create table if not exists transfers(job primary key,worker,status,receipt);
+        create trigger if not exists discard_payload after update of state on outbox
+          when new.state in ('sent','cancelled','acknowledged')
+          and new.method in ('sendMessage','editMessageText','sendVoice','sendDocument')
+          begin update outbox set body='{}' where id=new.id; end;
+        create trigger if not exists discard_inbox after update of state on inbox
+          when new.state in ('done','ignored','album') begin
+          update inbox set body=bridge_metadata(body) where id=new.id; end;
         pragma user_version=1;
         commit;
         """)
@@ -88,10 +130,25 @@ class Store:
         try:
             result = fn(*args)
             self.sql("commit")
-            return result
         except BaseException:
             self.sql("rollback")
             raise
+        if fn == self.receipt and args[0]["method"] in (
+                "sendMessage","sendVoice","editMessageText","sendDocument"):
+            self.checkpoint()
+        return result
+
+    def checkpoint(self):
+        # WAL pages can contain old payloads after a successful transaction.
+        if self.db.in_transaction:
+            return
+        try:
+            self.sql("pragma busy_timeout=10")
+            return not self.one("pragma wal_checkpoint(truncate)")[0]
+        except sqlite3.OperationalError:
+            return False
+        finally:
+            self.sql("pragma busy_timeout=10000")
 
     def prepare_handoff(self, helper):
         # No saved grants. Only unchanged session rows can survive the handoff.
@@ -190,15 +247,10 @@ class Store:
 
     def expire_controls(self):
         self.put("model_picker", None)
-        # Reading an archived answer does not depend on a live turn. Keep the
-        # original owner, callback key and deadline, including in-flight sends.
-        self.sql(
-            """delete from buttons where expires<=?
-            or (coalesce(json_extract(action,'$[0]'),'')not in ('choice','draft_restore','download') and
-            (coalesce(json_extract(action,'$[0]'),'') not in ('fulltext','speak')
-            or not exists(select 1 from kv where k='result:'||json_extract(buttons.action,'$[1]'))))""",
-            self.now(),
-        )
+        self.sql("""delete from buttons where expires<=?
+            or coalesce(json_extract(action,'$[0]'),'') not in ('choice','draft_restore','download','install_release')""",
+            self.now())
+
 
     def accept(self, owner, updates, initial=False):
         for u in updates:
@@ -212,11 +264,13 @@ class Store:
                 or (cb or msg).get("from", {}).get("id") != owner
             ):
                 continue
+            from i18n import observe
+            observe(self,(cb or msg)["from"])
             self.sql(
                 "insert or ignore into inbox values(?,?,?,?)",
                 i,
                 self.now(),
-                json.dumps(u),
+                json.dumps(compact_update(u)),
                 "historical" if initial else "new",
             )
 
@@ -295,6 +349,10 @@ class Store:
             and row["method"] not in ("deleteMessage", "editMessageReplyMarkup")
         ):
             mid = result["message_id"]
+            if route.get("release"):
+                offer=self.get("release_offer") or {}
+                if offer.get("token")==route["release"]:
+                    self.put("release_offer",dict(offer,mid=mid))
             if route.get("preview") or row["method"] == "editMessageText":
                 self.put("preview:" + str(mid), route.get("sid") if route.get("preview") else None)
             if route.get("cover"):

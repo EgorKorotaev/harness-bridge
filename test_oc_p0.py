@@ -136,8 +136,9 @@ class Bridge(Case):
             self.wait()
         self.assertEqual(self.posts, [])
         self.assertEqual(self.app.job("j")["state"], "done")
-        self.assertEqual(self.s.get("recovered:j")[0], "1")
-        self.app.more("oc_result", "j")
+        self.assertIs(self.s.get("recovered:j"),True)
+        with patch("adapters.oc", self.api), patch("clients.oc",self.api):
+            self.app.more("oc_result", "j")
         self.assertFalse(self.s.get("recovered:j"))
 
     def test_disconnect_holds_queue(self):

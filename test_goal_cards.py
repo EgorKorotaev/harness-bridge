@@ -94,3 +94,17 @@ class Pins(Case):
         self.sync("y")
         self.assertIsNone(self.s.claim())
         self.assertIsNone(self.s.one("select 1 from jobs"))
+        self.t+=301
+        self.sync("y")
+        self.bot.call.side_effect=self.api
+        self.flush()
+        self.assertEqual(len(self.calls("sendMessage")),1)
+        self.assertEqual(self.calls("pinChatMessage")[0]["message_id"],101)
+        self.assertFalse(self.s.get("pin_error:y"))
+
+    def test_return_to_first_pending_version(self):
+        self.sync("x","First")
+        self.sync("x","Second")
+        self.sync("x","First")
+        self.flush()
+        self.assertFalse(self.calls("editMessageText"))

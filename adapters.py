@@ -33,21 +33,12 @@ class Turn:
     def run(self, text, files=()):
         try:
             project(self.session["path"])
-            if self.session["h"] == "codex":
-                c = Codex()
-                self.client = c
-                try:
-                    result = self.codex(c, text, files)
-                finally:
-                    c.close()
-            else:
-                if self.session.get("reconnect"):
-                    self.turn = self.session["reconnect"]
-                    result = self.observe()
-                else:
-                    result = self.opencode(text, files)
-                while result and advance(self,result):
-                    result = self.observe()
+            import drivers
+            adapter = drivers.get(self.session["h"])
+            self.sid = self.session.get("remote_id",self.sid)
+            if files and "files" not in adapter.capabilities:
+                raise Offline("Клиент не поддерживает вложения.")
+            result = adapter.run(self,text,files)
             if result is None:
                 return
             self.metrics["duration"] = round(time.monotonic() - self.started, 2)

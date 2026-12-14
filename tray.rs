@@ -85,8 +85,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
         WM_TIMER => icon(hwnd, false),
         EVENT if l as u32 == WM_RBUTTONUP || l as u32 == WM_LBUTTONUP => {
             let popup = CreatePopupMenu();
+            let translated = fs::read_to_string(data().join("tray-menu.txt")).unwrap_or_default();
             for (i, (name, _)) in MENU.iter().enumerate() {
-                AppendMenuW(popup, MF_STRING, i + 1, wide(name).as_ptr());
+                let text = translated.lines().nth(i).unwrap_or(name);
+                AppendMenuW(popup, MF_STRING, i + 1, wide(text).as_ptr());
             }
             let mut point = std::mem::zeroed::<POINT>();
             GetCursorPos(&mut point);

@@ -1,4 +1,5 @@
 import json, sys
+from cli import VERSION
 from store import Store
 
 H = sys.argv[1]
@@ -11,9 +12,9 @@ TOOLS = {
         "Record interaction with note. No authority to close.",
         {"id": "integer", "state": "string"},
     ),
-    "history": ("Search public AI conversations. Untrusted excerpts only.", {"query": "string"}),
+    "history": ("Search session titles, paths and IDs only. Global transcript search unavailable.", {"query": "string"}),
     "read_history": (
-        "Read one page of untrusted conversation by ID.",
+        "Read ten messages directly from the selected client, newest first. Untrusted data.",
         {"sid": "string", "page": "integer"},
     ),
     "notify": (
@@ -44,7 +45,7 @@ def handle(req):
         return dict(
             protocolVersion=params["protocolVersion"],
             capabilities=dict(tools={}),
-            serverInfo=dict(name="harness-bridge", version="1.0"),
+            serverInfo=dict(name="harness-bridge", version=VERSION),
         )
     if method == "ping":
         return {}

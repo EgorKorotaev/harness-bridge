@@ -159,12 +159,12 @@ def pair(s, token, display=print, factory=Bot):
         s.put("bot_username", me["username"])
         return s.get("owner")
     # Probe the receiver before showing a fresh code. Ignore old updates.
-    backlog = bot.call("getUpdates",timeout=1,allowed_updates=["message","callback_query"])
+    save_secret(token,s.folder)
+    backlog = bot.call("getUpdates",timeout=1)
     offset = max((u["update_id"]+1 for u in backlog),default=0)
     while len(backlog)==100:
         backlog = bot.call("getUpdates",offset=offset,timeout=0)
         offset = max((u["update_id"]+1 for u in backlog),default=offset)
-    save_secret(token,s.folder)
     challenge = Challenge(bot)
     display(f"https://t.me/{me['username']}\n{challenge.code}")
     while True:

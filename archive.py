@@ -25,9 +25,12 @@ def invoke(s, h, tool, args, meta):
         row = describe(h, oc("session/" + sid)["data"])
     if row[0] != sid or not visible(s, sid, row[2]):
         raise PermissionError()
-    register(s, row)
+    local = register(s, row)
+    if not visible(s,local,row[2]):
+        raise PermissionError()
+    row=(local,*row[1:])
     if tool == "note_state":
-        return transition(s, args["id"], args["state"], sid, h)
+        return transition(s, args["id"], args["state"], local, h)
     if tool == "subscribe" and args.get("enabled"):
         if h == "opencode":
             last = oc("session/" + sid + "/message", order="desc", limit=1)["data"]
@@ -39,7 +42,7 @@ def invoke(s, h, tool, args, meta):
                 c.close()
         args = dict(args, boundary=last[0]["id"] if last else "empty")
         if h == "codex" and last and last[0].get("completedAt"):
-            s.put("skip-turn:" + sid + ":" + last[0]["id"], True)
+            s.put("skip-turn:" + local + ":" + last[0]["id"], True)
     if tool in ("notify", "subscribe"):
         return notify(s, row, tool, args)
     raise PermissionError()
@@ -75,42 +78,24 @@ def notes(s, args):
 
 
 def history(s, args, read=False):
-    items = []
-    q = args.get("query", "").lower()
-    if read:
-        rows = s.sql(
-            "select * from history where sid=? order by at,rowid limit 10 offset ?",
-            args["sid"],
-            max(0, args.get("page", 0)) * 10,
-        )
-    else:
-        rows = s.sql("select * from history order by at desc")
-    seen = {}
-    for row in rows:
-        sid = row["sid"]
-        text = row["body"]
-        pos = text.lower().find(q)
-        if pos < 0 or forbidden(text):
-            continue
-        if sid not in seen:
-            ses = s.one("select * from sessions where sid=?", sid)
-            seen[sid] = ses if ses and visible(s, sid, ses["path"]) else None
-        ses = seen[sid]
-        if ses:
-            items.append(
-                dict(
-                    sid=sid,
-                    source=ses["h"],
-                    model=ses["model"],
-                    project=ses["path"],
-                    date=row["at"],
-                    role=row["role"],
-                    data=text if read else text[max(0, pos - 60) : pos + 120],
-                )
-            )
-        if len(items) >= 15:
-            break
-    return items
+    import drivers
+    if not read:
+        q = args.get("query","").casefold()
+        rows=s.sql("select sid,h,path,title from sessions order by last desc")
+        items=[]
+        for row in rows:
+            if visible(s,row["sid"],row["path"]) and q in " ".join(row).casefold():
+                items.append(dict(sid=row["sid"],source=row["h"],project=row["path"],title=safe(row["title"])))
+            if len(items)==15:
+                break
+        return dict(scope="Session metadata only. Global transcript search unavailable.",items=items)
+    sid = args["sid"]
+    ses=s.one("select * from sessions where sid=?",sid)
+    if not ses or not visible(s,sid,ses["path"]):
+        return []
+    page=drivers.read(s,sid,max(0,args.get("page",0))*10,10)
+    return [dict(sid=sid,source=ses["h"],model=ses["model"],project=ses["path"],
+                 date=r["at"],role=r["role"],data=r["body"],id=r["id"]) for r in page]
 
 
 STATES = {"новая": "👀", "прочитана": "👌", "обсуждалась": "🤝", "разобрана": "👍", "закрыта": "🏆"}
@@ -167,8 +152,6 @@ def notify(s, row, tool, args):
     channel = s.get("channel:" + sid, {})
     if kind != "requested" and not channel.get("on"):
         raise PermissionError()
-    if kind in ("requested", "result"):
-        s.put("notice:" + sid, args["text"])
     owner = s.get("owner")
     route = dict(sid=sid, initiative=True, series=uid())
     if owner:
@@ -185,7 +168,7 @@ def notify(s, row, tool, args):
         if rid:
             # Only reconcile the very same result, never use a text hash as an ID.
             known = s.get("result:" + channels.result_id(h, sid, rid))
-            if known and known[0].strip() == safe(args["text"]).strip():
+            if known:
                 return "already queued"
         ident = uid()
         s.sql(
