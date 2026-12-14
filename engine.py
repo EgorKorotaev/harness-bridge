@@ -1,3 +1,4 @@
+from i18n import fragment
 import json
 import queue
 import threading
@@ -31,7 +32,8 @@ class Engine(Interactive):
         close_queue(s, job["id"])
         t = Turn(ses, self.events)
         import drivers
-        t.session["remote_id"] = drivers.external(s,t.sid)
+
+        t.session["remote_id"] = drivers.external(s, t.sid)
         t.durable = True
         body = json.loads(job["body"])
         t.session["goal"] = bool(body.get("goal"))
@@ -69,6 +71,7 @@ class Engine(Interactive):
         self.react(job["mid"], "🤔")
         if getattr(self, "detached", False):
             import worker
+
             worker.launch(self, t, job, reconnect)
             return
 
@@ -87,7 +90,8 @@ class Engine(Interactive):
         s = self.s
         h = self.session(old)["h"]
         import drivers
-        sid = drivers.bind(s,h,sid)
+
+        sid = drivers.bind(s, h, sid)
         if old != sid:
             for table in (
                 "sessions",
@@ -147,7 +151,8 @@ class Engine(Interactive):
         if kind == "goal_status":
             if "goal" in d:
                 from goal_cards import sync
-                sync(s,sid,d["goal"])
+
+                sync(s, sid, d["goal"])
             else:
                 s.put("active_goal:" + sid, d["active"])
             return
@@ -188,7 +193,7 @@ class Engine(Interactive):
                     + self.session(sid)["title"]
                     + "\n"
                     + d["reason"]
-                    + " Ход продолжается.",
+                    + fragment(self.s, " Ход продолжается."),
                     [
                         ("Продолжить", "oc_continue", j),
                         ("Уточнить", "oc_hint", j),
@@ -237,7 +242,7 @@ class Engine(Interactive):
             self.say(title, keys + [("Отмена", "cancel", j)], mid)
         elif kind == "bound":
             self.bind(sid, **d)
-            if j in self.live and hasattr(self.live[j],"worker"):
+            if j in self.live and hasattr(self.live[j], "worker"):
                 self.live[j].sid = self.job(j)["sid"]
         elif kind == "reserve":
             if d["steer"]:
@@ -258,6 +263,8 @@ class Engine(Interactive):
             self.say("Запрос уже закрыт или изменился. Проверь /status.", mid=mid)
         elif kind == "attempt":
             s.put("attempt:" + j, dict(sid=sid, at=s.now(), goal=d["goal"]))
+            if d.get("key"):
+                s.put("submission:" + j, d["key"])
         elif kind == "started":
             worker = self.live.get(j)
             operation = (worker.session.get("action") or {}).get("name") if worker else None
@@ -324,9 +331,9 @@ class Engine(Interactive):
         )
         s.event("disconnected", sid, job=j, turn=job["turn"])
         self.say(
-            "Связь с ходом потеряна · "
+            fragment(self.s, "Связь с ходом потеряна · ")
             + safe(reason)
-            + "\nЗапрос не повторялся.\n"
+            + fragment(self.s, "\nЗапрос не повторялся.\n")
             + window_detail(s.get("window:" + j, {})),
             [("Проверить", "oc_check", j)],
             job["mid"],
@@ -335,6 +342,18 @@ class Engine(Interactive):
 
     def restore_oc(self, op, j):
         job = self.job(j)
+        if job and job["h"] == "codex" and job["state"] == "unknown" and not self.s.get("pause"):
+            from reconcile import check
+
+            try:
+                status = check(self.s, job)
+            except Exception:
+                status = None
+            return self.say(
+                "Codex · "
+                + (status or fragment(self.s, "Нет подтверждения. Запрос не повторялся.")),
+                menu=True,
+            )
         if not job or job["h"] != "opencode" or not job["turn"] or self.s.get("pause"):
             return self.say("Проверка недоступна.")
         sid = job["sid"]
@@ -347,17 +366,18 @@ class Engine(Interactive):
             from oc_history import History
             from clients import oc
             from drivers import external
+
             try:
                 probe = Turn(self.session(sid), self.events)
-                probe.sid = external(self.s,sid)
+                probe.sid = external(self.s, sid)
                 probe.verify_session()
-                history = History(job["turn"], self.s.get("steers:"+j,[]))
-                history.poll(oc, "session/"+probe.sid+"/", probe)
+                history = History(job["turn"], self.s.get("steers:" + j, []))
+                history.poll(oc, "session/" + probe.sid + "/", probe)
                 if history.outcome != "succeeded" or not history.answer:
                     return self.say("Ответ больше недоступен.")
             except Exception:
                 return self.say("Не удалось прочитать ответ из OpenCode. Повтори позже.")
-            self.deliver(job,safe(history.answer),probe.metrics,True)
+            self.deliver(job, safe(history.answer), probe.metrics, True)
             self.s.put("recovered:" + j, None)
             return
         if job["state"] != "unknown" or self.active(sid):
@@ -412,7 +432,9 @@ class Engine(Interactive):
         is_oc = job["h"] == "opencode"
         state = "interrupted" if error else "done"
         text = d.get("text") or (
-            "Сбой · " + d.get("reason", status) if not success else "Ход завершён без текста."
+            fragment(self.s, "Сбой · ") + fragment(self.s, d.get("reason", status))
+            if not success
+            else fragment(self.s, "Ход завершён без текста.")
         )
         if status == "interrupted":
             text = "Остановлено."
@@ -428,12 +450,12 @@ class Engine(Interactive):
                 text = (
                     "OpenCode · "
                     if json.loads(job["body"]).get("native")
-                    else "До отправки в OpenCode · "
-                ) + d.get("reason", status)
+                    else fragment(s, "До отправки в OpenCode · ")
+                ) + fragment(s, d.get("reason", status))
         s.sql(
             "update jobs set state=?,stage=? where id=?",
             state,
-            ("завершено" if success else safe(text)[:120]) if is_oc else job["stage"],
+            ("завершено" if success else status) if is_oc else job["stage"],
             j,
         )
         s.sql(
@@ -502,8 +524,12 @@ class Engine(Interactive):
             if not count:
                 s.put("paused_queue:" + sid, False)
             self.say(
-                ("Остановка подтверждена" if stopped else "Остановка не подтверждена · " + status)
-                + f"\nВ очереди · {count}",
+                (
+                    "Остановка подтверждена"
+                    if stopped
+                    else fragment(self.s, "Остановка не подтверждена · ") + status
+                )
+                + f"{fragment(self.s, '\nВ очереди · ')}{count}",
                 buttons,
                 route=dict(ui="stop:" + sid, sid=sid, job=j),
             )
@@ -552,10 +578,10 @@ class Engine(Interactive):
             if wait and wait[0] == "permission":
                 stage = "ждёт разрешения"
             if gap >= 120 and not wait and job["state"] == "running":
-                stage = "тишина · " + stage
+                stage = fragment(self.s, "тишина · ") + stage
                 if warn and not s.get("warn:" + j):
                     self.say(
-                        "Не могу подтвердить активность · " + job["h"],
+                        fragment(self.s, "Не могу подтвердить активность · ") + job["h"],
                         mid=job["mid"],
                         route=dict(ui="stall:" + j, job=j, sid=job["sid"]),
                     )
@@ -566,7 +592,7 @@ class Engine(Interactive):
                 "stopped": "остановлено",
             }.get(job["state"], job["state"])
             lines.append(
-                f"{job['h']} · {self.session(job['sid'])['title']} · {label} {stage} · {age} с · событие {gap} с назад"
+                f"{job['h']} · {self.session(job['sid'])['title']} · {label} {stage} · {age}{fragment(self.s, ' с · событие ')}{gap}{fragment(self.s, ' с назад')}"
             )
             if (
                 not warn
@@ -575,7 +601,9 @@ class Engine(Interactive):
             ):
                 progress = s.get("progress:" + j)
                 if progress:
-                    lines.append(f"{progress[1]} · {int(s.now() - progress[0])} с назад")
+                    lines.append(
+                        f"{progress[1]} · {int(s.now() - progress[0])}{fragment(self.s, ' с назад')}"
+                    )
                 if window := s.get("window:" + j):
                     lines.append(window_detail(window))
         if not warn:
@@ -583,7 +611,7 @@ class Engine(Interactive):
                 lines.append(
                     "OpenCode · "
                     + self.session(row["sid"])["title"]
-                    + " · ждёт "
+                    + fragment(self.s, " · ждёт ")
                     + ("разрешения" if row["stage"] == "permission" else "ответа")
                 )
             status = s.get("stream_status")
@@ -602,6 +630,7 @@ class Engine(Interactive):
         s = self.s
         if getattr(self, "detached", False):
             import worker
+
             worker.drain(self)
         while not self.events.empty():
             j, kind, data = self.events.get()
@@ -711,7 +740,9 @@ class Engine(Interactive):
                         sid,
                     )
                 ):
-                    keys.append(("Проверить продолжение · " + h, "legacy", h, sid))
+                    keys.append(
+                        (fragment(self.s, "Проверить продолжение · ") + h, "legacy", h, sid)
+                    )
             retries = len(keys)
             for q in self.s.sql("select * from questions where state='waiting'"):
                 if (
@@ -719,7 +750,7 @@ class Engine(Interactive):
                 ) and self.s.get("undelivered:" + q["id"]):
                     keys.append(
                         (
-                            "Повторить · " + self.session(q["sid"])["title"],
+                            fragment(self.s, "Повторить · ") + self.session(q["sid"])["title"],
                             "retry_question",
                             q["id"],
                         )
@@ -736,7 +767,7 @@ class Engine(Interactive):
                     for item in missed:
                         keys.append(
                             (
-                                f"Текст №{item['id']} · {item['title']}",
+                                f"{fragment(self.s, 'Текст №')}{item['id']} · {item['title']}",
                                 "repeat_result",
                                 item["id"],
                             )

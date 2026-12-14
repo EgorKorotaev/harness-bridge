@@ -6,7 +6,7 @@ from handoff import advance
 from pathlib import Path
 from system_paths import codex_available as available
 import native_actions as native
-from clients import Codex, oc, Offline
+from clients import Codex as Codex, oc, Offline
 from catalog import project, model_ref, describe
 from store import uid
 from oc_history import History, pending
@@ -34,11 +34,12 @@ class Turn:
         try:
             project(self.session["path"])
             import drivers
+
             adapter = drivers.get(self.session["h"])
-            self.sid = self.session.get("remote_id",self.sid)
+            self.sid = self.session.get("remote_id", self.sid)
             if files and "files" not in adapter.capabilities:
                 raise Offline("Клиент не поддерживает вложения.")
-            result = adapter.run(self,text,files)
+            result = adapter.run(self, text, files)
             if result is None:
                 return
             self.metrics["duration"] = round(time.monotonic() - self.started, 2)
@@ -142,6 +143,7 @@ class Turn:
         arg = action.get("arg")
         if name == "goal" and arg in ("pause", "clear"):
             native.goal_change(c, self.sid, arg)
+            self.report_goal(c)
             return dict(status="completed", text="Codex · /goal " + arg)
         goal = session.get("goal", False)
         if goal and arg != "resume":
@@ -154,7 +156,9 @@ class Turn:
             import threading
 
             saved = threading.Event()
-            self.emit("attempt", goal=goal, saved=saved)
+            if not goal and name not in ("review", "compact"):
+                overrides["clientUserMessageId"] = "msg_" + uid()
+            self.emit("attempt", goal=goal, saved=saved, key=overrides.get("clientUserMessageId"))
             if not saved.wait(15):
                 raise Offline("Не удалось сохранить попытку запуска")
             self.guard()
@@ -359,7 +363,11 @@ class Turn:
                             )
                 if goal and status == "completed":
                     saved_goal = c.call("thread/goal/get", threadId=self.sid).get("goal")
-                    self.emit("goal_status",goal=saved_goal,active=bool(saved_goal and saved_goal["status"]=="active"))
+                    self.emit(
+                        "goal_status",
+                        goal=saved_goal,
+                        active=bool(saved_goal and saved_goal["status"] == "active"),
+                    )
                     if saved_goal and saved_goal["status"] == "active":
                         self.turn = None
                         waiting = time.monotonic()
@@ -367,19 +375,19 @@ class Turn:
                         final = []
                         continue
                 result = dict(status=status, text="\n\n".join(answer for _, answer in final))
-                if advance(self,result):
+                if advance(self, result):
                     ready = False
                     final = []
                     waiting = time.monotonic()
                     continue
                 return result
 
-    def report_goal(self,c):
+    def report_goal(self, c):
         try:
-            goal = c.call("thread/goal/get",threadId=self.sid).get("goal")
+            goal = c.call("thread/goal/get", threadId=self.sid).get("goal")
         except Exception:
             return
-        self.emit("goal_status",goal=goal,active=bool(goal and goal["status"]=="active"))
+        self.emit("goal_status", goal=goal, active=bool(goal and goal["status"] == "active"))
 
     def pulse(self, stage):
         if time.monotonic() - getattr(self, "last", 0) > 2:

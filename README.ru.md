@@ -49,10 +49,9 @@
 ```sh
 uv venv --python 3.13
 uv pip install -r requirements.txt
-uv run --no-project --active python -m unittest discover
 ```
 
-Используйте обычный файл запуска или выполните `.venv/bin/python cli.py start` в Linux и `.venv\Scripts\python.exe cli.py start` в Windows. Для сборки запустите `build_release.py` из этого окружения. [Инструкция по сборке](NOTICES.md).
+Используйте обычный файл запуска или выполните `.venv/bin/python cli.py start` в Linux и `.venv\Scripts\python.exe cli.py start` в Windows. Тем же интерпретатором выполните `-m unittest discover` для проверки или `build_release.py` для сборки. [Инструкция по сборке](NOTICES.md).
 
 ## Совместимость и условия
 

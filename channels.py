@@ -30,7 +30,8 @@ def set_channel(s, sid, on, *, job=None, anchor=None, owner=None, origin="owner"
     if not on:
         from cleanup import retire_card
         import goal_cards
-        goal_cards.retire(s,sid)
+
+        goal_cards.retire(s, sid)
 
         for row in list(
             s.sql(
@@ -62,7 +63,8 @@ def accepted(s, job, turn, owner):
             s, sid, True, job=job["id"], anchor=turn, owner=owner, origin="telegram"
         )
     from dialog_state import touch
-    touch(s,sid)
+
+    touch(s, sid)
     clear_choice(s, sid)
     state.update(
         job=job["id"],
@@ -136,10 +138,22 @@ def publish(
     if s.get("result:" + rid):
         if snapshot:
             from voice import without_speech
+
             original = app.job(s.get("parent:" + rid))
             if original:
-                app.send_text(dict(original,rid=rid,series=uid(),snapshot=True,
-                              channel_epoch=state["version"],initiative=True),without_speech(safe(text)),{},False)
+                app.send_text(
+                    dict(
+                        original,
+                        rid=rid,
+                        series=uid(),
+                        snapshot=True,
+                        channel_epoch=state["version"],
+                        initiative=True,
+                    ),
+                    without_speech(safe(text)),
+                    {},
+                    False,
+                )
         return
     if job is None:
         job = app.job(state.get("job"))

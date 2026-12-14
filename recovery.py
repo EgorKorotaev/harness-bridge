@@ -1,3 +1,4 @@
+from i18n import fragment
 import json
 from engine import Engine
 from routing import forwarded, attachments
@@ -92,26 +93,26 @@ class Recovery(Engine):
         jobs = list(self.pending_decisions())
         page = max(0, min(page, (len(jobs) - 1) // 10))
         start = page * 10
-        lines = [f"📨 Требуется решение · {len(jobs) + count}"]
+        lines = [f"{fragment(self.s, '📨 Требуется решение · ')}{len(jobs) + count}"]
         if count:
-            lines.append(f"Отложено после перерыва · {count}")
+            lines.append(f"{fragment(self.s, 'Отложено после перерыва · ')}{count}")
         if not jobs and not count:
-            lines.append("Список пуст.")
-        for n, row in enumerate(jobs[start:start + 10], start + 1):
+            lines.append(fragment(s, "Список пуст."))
+        for n, row in enumerate(jobs[start : start + 10], start + 1):
             state = "ожидает" if row["state"] == "held" else "прервано"
             if row["state"] == "unknown":
                 state = "связь потеряна"
             lines.append(
-                f"{n}. {row['h']} · {state}\n"
+                f"{n}. {row['h']} · {fragment(s, state)}\n"
                 + safe(json.loads(row["body"]).get("text") or "Вложение")[:100]
             )
             options = []
             if row["state"] == "unknown":
-                options.append((f"🔍 Проверить {n}", "oc_check", row["id"]))
+                options.append(("🔍 " + fragment(s, "Проверить ") + str(n), "oc_check", row["id"]))
             if row["state"] == "held" and row["sid"]:
-                options.append((f"📤 Отправить {n}", "resume", row["id"]))
+                options.append((f"{fragment(self.s, '📤 Отправить ')}{n}", "resume", row["id"]))
             if row["state"] != "unknown":
-                options.append((f"🗑️ Снять {n}", "dismiss", row["id"], page))
+                options.append((f"{fragment(self.s, '🗑️ Снять ')}{n}", "dismiss", row["id"], page))
             keys.append(options)
         nav = []
         if page:
@@ -121,11 +122,11 @@ class Recovery(Engine):
         if nav:
             keys.append(nav)
         lines.append(
-            "Не подтверждено отправок · "
+            fragment(self.s, "Не подтверждено отправок · ")
             + str(s.one("select count(*) from outbox where state='unknown'")[0])
         )
         keys.append([("‹ Статус", "diagnose"), ("Закрыть", "close")])
-        self.say("\n".join(lines), keys, menu=True)
+        self.say("\n".join(lines), keys, menu=True, localize=False)
 
     def more(self, op, *a):
         s = self.s

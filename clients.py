@@ -1,10 +1,10 @@
-import json, os, queue, subprocess, threading, tomllib, shutil
+import json, os, queue, subprocess, threading
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 
-from system_paths import DATA, HOME, HIDDEN, executable
+from system_paths import DATA as DATA, HOME as HOME, HIDDEN, executable
 
 ROOT = Path(__file__).resolve().parent.parent
 OC = executable("opencode")
@@ -72,9 +72,16 @@ def oc_cli(operation, path):
     args = [OC, "api", operation, path]
     if server := os.environ.get("HARNESS_BRIDGE_OPENCODE_SERVER"):
         from urllib.parse import urlsplit
+
         url = urlsplit(server)
-        if (url.hostname not in ("127.0.0.1", "::1", "localhost") or url.username
-                or url.scheme not in ("http", "https") or url.path not in ("","/") or url.query or url.fragment):
+        if (
+            url.hostname not in ("127.0.0.1", "::1", "localhost")
+            or url.username
+            or url.scheme not in ("http", "https")
+            or url.path not in ("", "/")
+            or url.query
+            or url.fragment
+        ):
             raise Offline("OpenCode server must be local")
         args += ["--server", server]
     return args

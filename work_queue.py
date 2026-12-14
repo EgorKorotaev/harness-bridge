@@ -1,5 +1,7 @@
 """Queue controls carry server-side job IDs and never redirect to another turn."""
 
+from i18n import fragment
+
 import json
 
 import cards
@@ -86,11 +88,12 @@ class WorkQueue:
             keys.append(("Очередь на паузе", "queue_op", sid, "show"))
         self.say(
             label(s, self.session(sid))
-            + f"\n🕓 В очереди · позиция {pos}\n"
+            + f"{fragment(self.s, '\n🕓 В очереди · позиция ')}{pos}\n"
             + safe(body.get("text") or "Вложение")[:120],
             keys,
             job["mid"],
             {"sid": sid, "job": j, "ui": "queue:" + j},
+            localize=False,
         )
 
     def pause_queue(self, sid):
@@ -190,14 +193,16 @@ class WorkQueue:
             s.sql("update jobs set state='cancelled' where sid=? and state='queued'", sid)
             s.put("paused_queue:" + sid, False)
             return self.finish_menu("Очередь очищена")
-        lines = [label(s, self.session(sid)), f"В очереди · {len(rows)}"]
+        lines = [label(s, self.session(sid)), f"{fragment(self.s, 'В очереди · ')}{len(rows)}"]
         keys = []
         if s.get("paused_queue:" + sid):
             keys.append(("Продолжить очередь", "queue_op", sid, "resume"))
         offset = turn if op == "show" and isinstance(turn, int) else 0
         for i, row in enumerate(rows[offset : offset + 10], offset + 1):
             lines.append(str(i) + ". " + safe(json.loads(row["body"])["text"])[:90])
-            keys.append((f"Сообщение {i}", "queue_op", sid, "card", row["id"]))
+            keys.append(
+                (f"{fragment(self.s, 'Сообщение ')}{i}", "queue_op", sid, "card", row["id"])
+            )
         nav = [
             (t, "queue_op", sid, "show", None, p)
             for t, p in (("←", offset - 10), ("→", offset + 10))

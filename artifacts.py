@@ -1,5 +1,7 @@
 """Download links are scoped to one visible project, message and file digest."""
 
+from i18n import fragment
+
 import hashlib
 import json
 import re
@@ -51,7 +53,7 @@ def attach(app, route, body, ses, text):
             json.dumps(["download", ses["sid"], str(p.relative_to(base)), digest]),
         )
         size = p.stat().st_size
-        label = f"📎 {safe(p.name)[:34]} · {size / 1024:.1f} КБ"
+        label = f"📎 {safe(p.name)[:34]} · {size / 1024:.1f}{fragment(app.s, ' КБ')}"
         body.setdefault("reply_markup", {"inline_keyboard": []})["inline_keyboard"].append(
             [{"text": label, "callback_data": key}]
         )

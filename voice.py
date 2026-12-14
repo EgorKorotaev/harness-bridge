@@ -1,6 +1,5 @@
-from pathlib import Path
-import os, json, re, socket, subprocess
-from clients import HIDDEN, ROOT
+from i18n import fragment
+import json, re
 from media import Media
 from output import header, pages
 from store import uid
@@ -9,7 +8,7 @@ VOICES = ("aidar", "baya", "kseniya", "xenia", "eugene")
 MODES = {"text": "Текст", "voice": "Голос", "both": "Текст и голос", "mirror": "Отражение"}
 
 
-from voice_install import synth
+from voice_install import synth as synth
 
 
 def without_speech(text):
@@ -118,14 +117,17 @@ class Voice(Media):
         from dialog_state import badge
 
         metrics = dict(metrics, badge=badge(s, sid, True))
+        from i18n import current
+
+        metrics["lang"] = current(s)
         metrics.setdefault("model", self.session(sid)["model"])
         body = json.loads(job["body"])
         mode = self.mode(sid, body) if success else "text"
         script = re.search(r"<voice>(.*?)</voice>", text, re.S)
-        text=without_speech(text)
+        text = without_speech(text)
         speech = spoken(script.group(1) if script else text)
         key = "result:" + rid
-        s.put(key,True)
+        s.put(key, True)
         if rid != job["id"]:
             s.put("parent:" + rid, job["id"])
             if not s.get("result:" + job["id"]):
@@ -251,11 +253,11 @@ class Voice(Media):
                 continue
             label = "Доставка не подтверждена" if item["state"] == "unknown" else "Ошибка отправки"
             self.say(
-                "📨 Требуется решение\n"
+                fragment(self.s, "📨 Требуется решение\n")
                 + label
                 + " · "
                 + safe(item["title"])
-                + "\nПовтор может создать копию.",
+                + fragment(self.s, "\nПовтор может создать копию."),
                 [("Повторить", "repeat_result", i), ("Уже получил", "received", i)],
                 route=dict(owner=self.owner, alert=i, ui="delivery:" + str(i)),
                 ttl=86400,
@@ -289,18 +291,18 @@ class Voice(Media):
                 )
         elif item["method"] == "sendVoice" and not route.get("combined"):
             job = self.job(item["job"])
-            payload=json.loads(s.one("select body from outbox where id=?",ident)[0])
-            text,metrics=payload["_text"],payload["_metrics"]
+            payload = json.loads(s.one("select body from outbox where id=?", ident)[0])
+            text, metrics = payload["_text"], payload["_metrics"]
             s.sql(
                 "update outbox set state='cancelled' where id=? or (state='held' and json_extract(route,'$.series')=?)",
                 ident,
                 series,
             )
-            retry=dict(job,rid=route.get("rid",job["id"]),series=uid())
-            for key in ("channel_epoch","backfill","compact","initiative"):
+            retry = dict(job, rid=route.get("rid", job["id"]), series=uid())
+            for key in ("channel_epoch", "backfill", "compact", "initiative"):
                 if key in route:
-                    retry[key]=route[key]
-            self.send_text(retry,text,metrics,False)
+                    retry[key] = route[key]
+            self.send_text(retry, text, metrics, False)
         else:
             s.sql("update outbox set state='ready' where id=?", ident)
         s.put("alert:" + str(ident), None)
@@ -316,7 +318,7 @@ class Voice(Media):
             return self.repeat_result(a[0], op == "received")
         if op == "speakers":
             return self.say(
-                "Диктор · " + a[0],
+                fragment(self.s, "Диктор · ") + a[0],
                 [(v, "voice", "speaker:" + a[0], v) for v in VOICES] + [("Закрыть", "close")],
                 menu=True,
             )
@@ -359,7 +361,7 @@ class Voice(Media):
             (self.session(sid)["title"] if sid else "Все")
             + " · "
             + MODES[s.get(key) or s.get("voice", "both")]
-            + "\n/voice codex или /voice opencode для текущей сессии",
+            + fragment(self.s, "\n/voice codex или /voice opencode для текущей сессии"),
             buttons + [("Закрыть", "close")],
             mid,
         )

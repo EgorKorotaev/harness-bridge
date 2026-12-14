@@ -1,9 +1,9 @@
+from i18n import fragment
 from pathlib import Path
 from datetime import datetime
-import json
 import re
 import time
-from clients import ROOT, Codex, oc, Offline
+from clients import ROOT, Codex, oc
 from routing import Router
 from store import uid
 from system_paths import path_key, unsafe_entry
@@ -11,15 +11,22 @@ from system_paths import path_key, unsafe_entry
 
 def forbidden(value):
     import os
+
     pattern = os.environ.get("HARNESS_BRIDGE_EXCLUDE", "")
-    return bool(re.search(r"(?:^|[^a-z])(?:[\w.-]*secret[\w.-]*|private)\b", str(value), re.I)
-                or (pattern and re.search(pattern, str(value), re.I)))
+    return bool(
+        re.search(r"(?:^|[^a-z])(?:[\w.-]*secret[\w.-]*|private)\b", str(value), re.I)
+        or (pattern and re.search(pattern, str(value), re.I))
+    )
 
 
 def valid_part(part):
-    return bool(part and not part.startswith(".") and not part.endswith((" ", "."))
-                and not any(c in part for c in (":", "\x00", "\n", "\r"))
-                and part.lower() not in ("private", "secrets"))
+    return bool(
+        part
+        and not part.startswith(".")
+        and not part.endswith((" ", "."))
+        and not any(c in part for c in (":", "\x00", "\n", "\r"))
+        and part.lower() not in ("private", "secrets")
+    )
 
 
 def project(path, root=None):
@@ -47,10 +54,7 @@ def visible(s, sid, path):
         return (
             not s.get("archived:" + sid)
             and not s.get("private:" + sid)
-            and not any(
-                s.get("private:" + path_key(d))
-                for d in [p, *p.parents]
-            )
+            and not any(s.get("private:" + path_key(d)) for d in [p, *p.parents])
         )
     except (OSError, ValueError):
         return False
@@ -68,6 +72,7 @@ def safe(text):
 
 def models(h):
     import drivers
+
     return drivers.get(h).models()
 
 
@@ -170,6 +175,7 @@ def describe(h, r):
 
 def discover(h):
     import drivers
+
     return drivers.get(h).discover()
 
 
@@ -205,24 +211,25 @@ def client_sessions(h):
 
 def register(s, row):
     import drivers
-    remote,h,*info = row
-    sid = remote if remote.startswith("new-") else drivers.bind(s,h,remote)
-    row = (sid,h,*info)
+
+    remote, h, *info = row
+    sid = remote if remote.startswith("new-") else drivers.bind(s, h, remote)
+    row = (sid, h, *info)
     s.sql(
         """insert into sessions values(?,?,?,?,?,?,null,'base',0)
           on conflict(sid) do update set title=excluded.title""",
         *row,
     )
 
-
     return sid
 
 
 def latest_message(s, sid):
     import drivers
-    entry=next(iter(drivers.read(s,sid,count=1)),None)
+
+    entry = next(iter(drivers.read(s, sid, count=1)), None)
     if entry:
-        return entry["role"],entry["body"]
+        return entry["role"], entry["body"]
 
 
 def display_title(row):
@@ -365,10 +372,19 @@ class Catalog(Router):
                 project_name = Path(r["path"]).name
                 label += f"\n    {project_name} · {time_msk(r['last'])}"
                 keys.append((label, "select", r["sid"], j))
-            heading = ("Codex" if h == "codex" else "OpenCode") + " · Диалоги"
+            heading = ("Codex" if h == "codex" else "OpenCode") + fragment(self.s, " · Диалоги")
             if path:
-                heading += " в " + Path(path).name
-            return self.page(heading, keys, page, op, a, 3, j, hint=f"Поиск · /find {h} слова")
+                heading += fragment(self.s, " в ") + Path(path).name
+            return self.page(
+                heading,
+                keys,
+                page,
+                op,
+                a,
+                3,
+                j,
+                hint=f"{fragment(self.s, 'Поиск · /find ')}{h}{fragment(self.s, ' слова')}",
+            )
         if op in ("new", "models"):
             h, path, j, *opts = a
             sid, page, *filters = opts or [None, 0]
@@ -397,7 +413,7 @@ class Catalog(Router):
                 for name in names
                 if all(word in name.casefold() for word in query.casefold().split())
             ]
-            title = "Модель · " + Path(path).name
+            title = fragment(self.s, "Модель · ") + Path(path).name
             if query:
                 title += " · " + query
             return self.page(
@@ -438,7 +454,7 @@ class Catalog(Router):
             for d in sorted(p.iterdir()):
                 if visible(s, "", str(d)):
                     items.setdefault(str(d), (d.name, "browse", h, str(d), j, 0))
-            title = "Проекты · " + str(p)
+            title = fragment(self.s, "Проекты · ") + str(p)
             return self.page(title, list(items.values()), page, "browse", a, 3, j, actions)
         return super().more(op, *a)
 
@@ -497,7 +513,8 @@ class Catalog(Router):
                 ):
                     keys.append(
                         (
-                            "Прошлые сессии · " + ("Codex" if h == "codex" else "OpenCode"),
+                            fragment(self.s, "Прошлые сессии · ")
+                            + ("Codex" if h == "codex" else "OpenCode"),
                             "past_list",
                             h,
                             0,

@@ -1,5 +1,7 @@
 """Show recent desktop candidates. Explicit attachment never starts a model."""
 
+from i18n import fragment
+
 from pathlib import Path
 from clients import Codex, oc, Offline
 from catalog import describe, register, visible, discover
@@ -10,8 +12,10 @@ import channels
 
 
 def candidates(s, h):
-    for row in s.sql("select sid,last as at,path,title from sessions where h=? order by last desc",h):
-        if visible(s,row["sid"],row["path"]):
+    for row in s.sql(
+        "select sid,last as at,path,title from sessions where h=? order by last desc", h
+    ):
+        if visible(s, row["sid"], row["path"]):
             yield row
 
 
@@ -59,7 +63,7 @@ def recent(s, h):
                 ):
                     continue
                 if not best or at > best[0]:
-                    local=register(s, (sid, h, path, model, title, stamp))
+                    local = register(s, (sid, h, path, model, title, stamp))
                     best = (at, local, path, title, status)
                 break
         return best
@@ -75,11 +79,11 @@ def show_recent(app, mid):
         try:
             candidate = recent(app.s, h)
         except Exception:
-            lines.append(name + " · клиент недоступен")
+            lines.append(name + fragment(app.s, " · клиент недоступен"))
             continue
         if not candidate:
-            lines.append(name + " · нет доступных диалогов")
-            buttons.append(("Недавние · " + name, "list", h, None, None, 0, ""))
+            lines.append(name + fragment(app.s, " · нет доступных диалогов"))
+            buttons.append((fragment(app.s, "Недавние · ") + name, "list", h, None, None, 0, ""))
             continue
         at, sid, path, title, status = candidate
         enabled = channels.get(app.s, sid).get("on")
@@ -89,7 +93,7 @@ def show_recent(app, mid):
         )
         options = [("Другие", "list", h, None, None, 0, "")]
         if not enabled:
-            options.insert(0, ("Взять · " + name, "attach", h, sid, path))
+            options.insert(0, (fragment(app.s, "Взять · ") + name, "attach", h, sid, path))
         buttons.append(options)
     app.say("\n\n".join(lines), buttons + [("Закрыть", "close")], mid=mid, menu=True)
 
@@ -166,7 +170,8 @@ def attach(app, h, sid, path):
         return app.say("Сессия уже подключена или занята мостом.", menu=True)
     try:
         from drivers import external
-        remote=external(s,sid)
+
+        remote = external(s, sid)
         info, anchor, answer, requests, status = snapshot(h, remote)
     except Exception:
         return app.say("Не удалось сверить сессию. Проверь клиент.", menu=True)
@@ -179,7 +184,7 @@ def attach(app, h, sid, path):
     s.sql("update sessions set model=?,last=? where sid=?", info[3], s.now(), sid)
     until = time_msk(ses["until"]) if ses["until"] else "на сессию"
     app.say(
-        f"{h} · {ses['title']}\n{status}\nПрава моста · {ses['mode']} · {until}\nПрава локального клиента не изменены.",
+        f"{h} · {ses['title']}\n{status}{fragment(app.s, '\nПрава моста · ')}{ses['mode']} · {until}{fragment(app.s, '\nПрава локального клиента не изменены.')}",
         [("Закрыть", "close")],
         menu=True,
     )
@@ -211,7 +216,8 @@ def review_previous(app, h, sid, deliver=False):
         return app.say("Нет подтверждённого запроса.", menu=True)
     try:
         from drivers import external
-        remote=external(s,sid)
+
+        remote = external(s, sid)
         info, _, _, questions, status = snapshot(h, remote)
         if info[2] != ses["path"] or info[0] != remote:
             raise Offline("session")
@@ -254,7 +260,7 @@ def review_previous(app, h, sid, deliver=False):
     if missed:
         buttons.insert(0, ("Получить ответы", "legacy", h, sid, [i for i, t in missed]))
     return app.say(
-        f"{ses['title']} · {status}\nПосле прошлого задания · {len(missed)} ответов\nОткрытых вопросов · {len(questions)}",
+        f"{ses['title']} · {status}{fragment(app.s, '\nПосле прошлого задания · ')}{len(missed)}{fragment(app.s, ' ответов\nОткрытых вопросов · ')}{len(questions)}",
         buttons,
         menu=True,
     )

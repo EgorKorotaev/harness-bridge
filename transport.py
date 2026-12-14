@@ -60,7 +60,8 @@ def transmit(s, bot, row):
     from channels import valid
 
     import goal_cards
-    if not valid(s, route, bot.owner) or not goal_cards.valid(s,route):
+
+    if not valid(s, route, bot.owner) or not goal_cards.valid(s, route):
         raise StaleRoute()
     if route.get("owner", bot.owner) != bot.owner:
         raise ValueError("owner changed")
@@ -155,12 +156,12 @@ def drain(s, bot, callbacks=None):
         body = json.loads(row["body"])
         route = json.loads(row["route"]) or {}
         if route.get("pin") or route.get("retiring_pin"):
-            s.put("pin_error:"+route["sid"],row["method"])
-            if row["method"]=="pinChatMessage":
-                key = "goal_pin:"+route["sid"]
-                state=s.get(key)
+            s.put("pin_error:" + route["sid"], row["method"])
+            if row["method"] == "pinChatMessage":
+                key = "goal_pin:" + route["sid"]
+                state = s.get(key)
                 if state and state["token"] == route["pin"]:
-                    s.put(key,dict(state,retry_at=s.now()+300))
+                    s.put(key, dict(state, retry_at=s.now() + 300))
         s.sql(
             "update outbox set state=? where id=?",
             "cancelled"
@@ -210,13 +211,17 @@ def drain(s, bot, callbacks=None):
             job = v.job(route["job"])
             rid = route.get("rid", job["id"])
             if route.get("combined"):
-                clean={k:v for k,v in body.items() if not k.startswith("_")}
-                clean["text"]=clean.pop("caption")
-                route.pop("combined",None)
-                s.sql("update outbox set method='sendMessage',state='ready',body=?,route=? where id=?",
-                      json.dumps(clean),json.dumps(route),row["id"])
+                clean = {k: v for k, v in body.items() if not k.startswith("_")}
+                clean["text"] = clean.pop("caption")
+                route.pop("combined", None)
+                s.sql(
+                    "update outbox set method='sendMessage',state='ready',body=?,route=? where id=?",
+                    json.dumps(clean),
+                    json.dumps(route),
+                    row["id"],
+                )
                 return True
-            text,metrics=body["_text"],body["_metrics"]
+            text, metrics = body["_text"], body["_metrics"]
             s.sql(
                 "update outbox set state='cancelled' where id=? or (state='held' and json_extract(route,'$.series')=?)",
                 row["id"],
@@ -287,7 +292,9 @@ class Transport:
                     s.atomic(app.receive, updates)
                     self.connected = True
                 except Exception as e:
-                    if isinstance(e, Offline) and str(e).endswith(("HTTP 409","HTTP 401","webhook")):
+                    if isinstance(e, Offline) and str(e).endswith(
+                        ("HTTP 409", "HTTP 401", "webhook")
+                    ):
                         self.fault = "poller" if str(e).endswith("409") else "check_bot"
                         self.stop.set()
                         return

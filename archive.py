@@ -1,3 +1,4 @@
+from i18n import fragment
 from catalog import register, visible, safe, forbidden, describe
 from clients import Codex, oc
 from system_paths import path_key
@@ -26,9 +27,9 @@ def invoke(s, h, tool, args, meta):
     if row[0] != sid or not visible(s, sid, row[2]):
         raise PermissionError()
     local = register(s, row)
-    if not visible(s,local,row[2]):
+    if not visible(s, local, row[2]):
         raise PermissionError()
-    row=(local,*row[1:])
+    row = (local, *row[1:])
     if tool == "note_state":
         return transition(s, args["id"], args["state"], local, h)
     if tool == "subscribe" and args.get("enabled"):
@@ -79,23 +80,44 @@ def notes(s, args):
 
 def history(s, args, read=False):
     import drivers
+
     if not read:
-        q = args.get("query","").casefold()
-        rows=s.sql("select sid,h,path,title from sessions order by last desc")
-        items=[]
+        q = args.get("query", "").casefold()
+        rows = s.sql("select sid,h,path,title from sessions order by last desc")
+        items = []
         for row in rows:
-            if visible(s,row["sid"],row["path"]) and q in " ".join(row).casefold():
-                items.append(dict(sid=row["sid"],source=row["h"],project=row["path"],title=safe(row["title"])))
-            if len(items)==15:
+            if visible(s, row["sid"], row["path"]) and q in " ".join(row).casefold():
+                items.append(
+                    dict(
+                        sid=row["sid"],
+                        source=row["h"],
+                        project=row["path"],
+                        title=safe(row["title"]),
+                    )
+                )
+            if len(items) == 15:
                 break
-        return dict(scope="Session metadata only. Global transcript search unavailable.",items=items)
+        return dict(
+            scope="Session metadata only. Global transcript search unavailable.", items=items
+        )
     sid = args["sid"]
-    ses=s.one("select * from sessions where sid=?",sid)
-    if not ses or not visible(s,sid,ses["path"]):
+    ses = s.one("select * from sessions where sid=?", sid)
+    if not ses or not visible(s, sid, ses["path"]):
         return []
-    page=drivers.read(s,sid,max(0,args.get("page",0))*10,10)
-    return [dict(sid=sid,source=ses["h"],model=ses["model"],project=ses["path"],
-                 date=r["at"],role=r["role"],data=r["body"],id=r["id"]) for r in page]
+    page = drivers.read(s, sid, max(0, args.get("page", 0)) * 10, 10)
+    return [
+        dict(
+            sid=sid,
+            source=ses["h"],
+            model=ses["model"],
+            project=ses["path"],
+            date=r["at"],
+            role=r["role"],
+            data=r["body"],
+            id=r["id"],
+        )
+        for r in page
+    ]
 
 
 STATES = {"новая": "👀", "прочитана": "👌", "обсуждалась": "🤝", "разобрана": "👍", "закрыта": "🏆"}
@@ -219,7 +241,7 @@ class Archive(Voice):
                 if r:
                     for label, k in (
                         (h + " · " + r["title"], r["sid"]),
-                        ("Проект " + Path(r["path"]).name, path_key(r["path"])),
+                        (fragment(self.s, "Проект ") + Path(r["path"]).name, path_key(r["path"])),
                     ):
                         value = bool(s.get("private:" + k))
                         n = len(keys) + 1
@@ -230,7 +252,7 @@ class Archive(Voice):
             return self.say("\n\n".join(lines), keys + [("Закрыть", "close")])
         if cmd == "/notes":
             result = notes(s, {"id": int(rest)} if rest.isdigit() else {"query": rest})
-            lines = [f"Новых · {result['count']}"]
+            lines = [f"{fragment(self.s, 'Новых · ')}{result['count']}"]
             keys = []
             for r in result["items"]:
                 n = r["id"]

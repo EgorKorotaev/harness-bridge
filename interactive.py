@@ -1,3 +1,4 @@
+from i18n import fragment
 import json
 from html import escape
 from catalog import Catalog, safe
@@ -27,7 +28,7 @@ def permission(req, yes):
     return dict(id=req["id"], result=result)
 
 
-def permission_card(ses, request):
+def permission_card(ses, request, lang="ru"):
     scope = (
         "до конца хода" if request["method"] == "item/permissions/requestApproval" else "однократно"
     )
@@ -54,14 +55,18 @@ def permission_card(ses, request):
     blocks = [command] if command else []
     if details:
         blocks.append(json.dumps(details, ensure_ascii=False, indent=2))
-    heading = f"{ses['h']} · {ses['title']}\nРазрешение · {scope}"
+    scope = fragment(lang, scope)
+    heading = f"{ses['h']} · {ses['title']}\n" + fragment(lang, "Разрешение · ") + scope
     if reason:
         heading += "\n" + str(reason)
     path = str(ses["path"])
     raw = "\n".join([heading, path, *blocks])
     if not blocks or safe(raw) != raw or len(raw.encode("utf-16-le")) > 7600:
         return (
-            "<b>Разрешение</b>\nДействие нельзя показать целиком. Проверь в локальном клиенте.",
+            fragment(
+                lang,
+                "<b>Разрешение</b>\nДействие нельзя показать целиком. Проверь в локальном клиенте.",
+            ),
             None,
         )
     card = f"<b>{escape(heading, quote=False)}</b>\n<code>{escape(path, quote=False)}</code>"
@@ -86,7 +91,9 @@ class Interactive(Catalog):
             if not any(json.loads(job["body"]).get(k) for k in ("files", "note", "goal")):
                 keys.append(("Форс · уточнить", "steer", j, a))
             keys.append(("Прервать и отправить", "replace", j, a))
-        self.say(job["h"] + " · занят", keys + [("Отмена", "cancel", j)], job["mid"])
+        self.say(
+            job["h"] + fragment(self.s, " · занят"), keys + [("Отмена", "cancel", j)], job["mid"]
+        )
 
     def stop(self, j):
         if j in self.live and self.live[j].stopped:
@@ -179,19 +186,24 @@ class Interactive(Catalog):
                 + "\n"
                 + f.get("description", "")
             )
-            title += "\nОтветь через Reply" + (
-                " через запятую" if f["type"] == "multiselect" else ""
+            title += fragment(self.s, "\nОтветь через Reply") + (
+                fragment(s, " через запятую") if f["type"] == "multiselect" else ""
             )
             keys = [
                 (o["label"], "answer", q, o.get("value", o["label"])) for o in f.get("options", [])
             ]
             if f["type"] == "boolean":
-                keys = [("Да", "answer", q, "true"), ("Нет", "answer", q, "false")]
+                keys = [
+                    (fragment(s, "Да"), "answer", q, "true"),
+                    (fragment(s, "Нет"), "answer", q, "false"),
+                ]
         else:
-            title, scope = permission_card(ses, request)
-            keys = [("Отклонить", "answer", q, False)]
+            from i18n import current
+
+            title, scope = permission_card(ses, request, current(s))
+            keys = [(fragment(s, "Отклонить"), "answer", q, False)]
             if scope:
-                keys.insert(0, ("Разрешить · " + scope, "approve", q))
+                keys.insert(0, (fragment(self.s, "Разрешить · ") + scope, "approve", q))
             s.event("permission", sid)
         s.sql(
             "insert into questions values(?,?,?,?,'waiting')",
@@ -349,7 +361,7 @@ class Interactive(Catalog):
                     if state.get("busy") and not self.active(ses["sid"]):
                         keys.append(
                             (
-                                "Остановить · " + ses["title"],
+                                fragment(self.s, "Остановить · ") + ses["title"],
                                 "stop_background",
                                 ses["sid"],
                                 state["version"],
@@ -360,12 +372,12 @@ class Interactive(Catalog):
                 n = len(keys) + 1
                 if row["state"] == "running" and cmd == "/stop":
                     lines.append(f"{n}. {row['h']} · " + self.session(row["sid"])["title"])
-                    keys.append((f"Остановить {n}", "stop", row["id"]))
+                    keys.append((f"{fragment(self.s, 'Остановить ')}{n}", "stop", row["id"]))
                 if row["state"] == "queued" and cmd == "/queue":
                     lines.append(
                         f"{n}. " + safe(json.loads(row["body"])["text"])[:90] + "\nID " + row["id"]
                     )
-                    keys.append((f"Убрать {n}", "drop", row["id"]))
+                    keys.append((f"{fragment(self.s, 'Убрать ')}{n}", "drop", row["id"]))
             if not keys:
                 lines.append("Сейчас пусто.")
             return self.say("\n\n".join(lines), keys + [("Закрыть", "close")])

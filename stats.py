@@ -1,3 +1,4 @@
+from i18n import fragment
 from collections import Counter
 import json
 from catalog import visible
@@ -81,13 +82,17 @@ def summary(s, query=""):
             w = (m.get("limits") or {}).get(name)
             if w:
                 quotas[name] = (
-                    f"{w.get('windowDurationMins', '—')} мин {100 - w['usedPercent']}%"
-                    + (" до " + time_msk(w["resetsAt"]) + " МСК" if w.get("resetsAt") else "")
+                    f"{w.get('windowDurationMins', '—')}{fragment(s, ' мин ')}{100 - w['usedPercent']}%"
+                    + (
+                        fragment(s, " до ") + time_msk(w["resetsAt"]) + fragment(s, " МСК")
+                        if w.get("resetsAt")
+                        else ""
+                    )
                 )
     lines = [
-        f"С {time_msk(start)} МСК · {len(sessions)} сессий · {total} событий",
-        f"Запросы {counts['user'] + counts['route']} · ответы {counts['assistant'] + counts['telegram_end']}*",
-        "Токены по доступным замерам · "
+        f"{fragment(s, 'С ')}{time_msk(start)}{fragment(s, ' МСК · ')}{len(sessions)}{fragment(s, ' сессий · ')}{total}{fragment(s, ' событий')}",
+        f"{fragment(s, 'Запросы ')}{counts['user'] + counts['route']}{fragment(s, ' · ответы ')}{counts['assistant'] + counts['telegram_end']}*",
+        fragment(s, "Токены по доступным замерам · ")
         + " · ".join(
             f"{key} {sums.get(key, '—')}" for key in ("input", "output", "reasoning", "cached")
         ),
@@ -98,11 +103,15 @@ def summary(s, query=""):
         ("seconds", "Синтез"),
     ):
         lines.append(
-            label
+            fragment(s, label)
             + " · "
-            + (f"{sums[key] / samples[key]:.2f} с ({samples[key]})" if samples[key] else "—")
+            + (
+                f"{sums[key] / samples[key]:.2f}{fragment(s, ' с (')}{samples[key]})"
+                if samples[key]
+                else "—"
+            )
         )
-    lines.append("Квоты · " + (" · ".join(quotas.values()) or "—"))
+    lines.append(fragment(s, "Квоты · ") + (" · ".join(quotas.values()) or "—"))
     for key, values in sections.items():
         lines.append(
             key + " · " + (" · ".join(f"{v} ×{n}" for v, n in values.most_common(5)) or "—")
@@ -141,7 +150,7 @@ def summary(s, query=""):
 from interface import Interface
 
 
-class App(Interface,Archive):
+class App(Interface, Archive):
     def command(self, cmd, rest, mid):
         if cmd == "/stats":
             return self.say(summary(self.s, rest), mid=mid)

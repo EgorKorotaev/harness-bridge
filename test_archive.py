@@ -23,11 +23,12 @@ class Records(Case):
         s = self.s
         for h in ("codex", "opencode"):
             row = (h, h, str(ROOT), "m", "qa", 1)
-            register(s,row)
+            register(s, row)
             with patch(
-                    "drivers."+("CodexAdapter" if h=="codex" else "OpenCodeAdapter")+".messages",
-                    return_value=[("a",1,"user","abc"),("b",2,"assistant","fixture_secret.md")]):
-                self.assertEqual(len(history(s,dict(sid=h),True)),1)
+                "drivers." + ("CodexAdapter" if h == "codex" else "OpenCodeAdapter") + ".messages",
+                return_value=[("a", 1, "user", "abc"), ("b", 2, "assistant", "fixture_secret.md")],
+            ):
+                self.assertEqual(len(history(s, dict(sid=h), True)), 1)
             s.put("private:" + h, True)
             self.assertFalse(history(s, dict(sid=h), True))
         self.assertFalse(history(s, dict(query="abc"))["items"])
@@ -37,7 +38,7 @@ class Records(Case):
         self.assertFalse(history(s, {})["items"])
 
     def test_initiative(self):
-        self.s.put("owner",1)
+        self.s.put("owner", 1)
         bot = Mock(owner=1)
         for h in ("codex", "opencode"):
             row = (h, h, str(ROOT), "m", "qa", 1)

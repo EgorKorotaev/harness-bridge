@@ -48,18 +48,18 @@ class ProjectPaths(Case):
         self.assertEqual(self.s.one("select path from sessions")[0], d["path"])
 
     def test_last_per_client_then_telegram_and_draft(self):
-        for sid, h, stamp in (("x","codex",1),("b","codex",2),("oc","opencode",3)):
+        for sid, h, stamp in (("x", "codex", 1), ("b", "codex", 2), ("oc", "opencode", 3)):
             p = self.project / sid
             p.mkdir()
-            catalog.register(self.s,(sid,h,str(p),"m","same",stamp))
-        self.assertEqual(properties.defaults(self.s,"codex")["path"],str(self.project/"b"))
-        touch(self.s,"x",False)
+            catalog.register(self.s, (sid, h, str(p), "m", "same", stamp))
+        self.assertEqual(properties.defaults(self.s, "codex")["path"], str(self.project / "b"))
+        touch(self.s, "x", False)
         selected = properties.config(self.app, "codex")
-        self.assertEqual(selected["path"], str(self.project/"x"))
-        (self.project/"x").rmdir()
-        self.assertEqual(properties.config(self.app, "codex"),selected)
+        self.assertEqual(selected["path"], str(self.project / "x"))
+        (self.project / "x").rmdir()
+        self.assertEqual(properties.config(self.app, "codex"), selected)
         self.assertTrue(properties.check(self.s, selected))
-        self.assertEqual(properties.defaults(self.s,"opencode")["path"],str(self.project/"oc"))
+        self.assertEqual(properties.defaults(self.s, "opencode")["path"], str(self.project / "oc"))
 
     def test_files_isolated_and_symlink(self):
         one = self.project / "One"
@@ -67,17 +67,20 @@ class ProjectPaths(Case):
         doc = self.project / "test.txt"
         doc.write_text("test")
         self.assertRaises(ValueError, outgoing, doc, one)
-        self.assertRaises(ValueError, outgoing, one/".."/doc.name, one)
+        self.assertRaises(ValueError, outgoing, one / ".." / doc.name, one)
         if os.name == "posix":
             (one / "escape").symlink_to(doc)
-            self.assertRaises(ValueError,outgoing,one/"escape",one)
-            other = self.project/"one"
+            self.assertRaises(ValueError, outgoing, one / "escape", one)
+            other = self.project / "one"
             other.mkdir()
-            self.s.put("private:"+str(one), True)
-            self.assertFalse(catalog.visible(self.s,"",one))
-            self.assertTrue(catalog.visible(self.s,"",other))
+            self.s.put("private:" + str(one), True)
+            self.assertFalse(catalog.visible(self.s, "", one))
+            self.assertTrue(catalog.visible(self.s, "", other))
 
     def test_busy_or_unreadable_codex(self):
-        self.assertFalse(system_paths.codex_available(
-            {"path":str(self.project / "missing"),"status":{"type":"idle"}}))
-        self.assertFalse(system_paths.codex_available({"path":"x","status":{"type":"active"}}))
+        self.assertFalse(
+            system_paths.codex_available(
+                {"path": str(self.project / "missing"), "status": {"type": "idle"}}
+            )
+        )
+        self.assertFalse(system_paths.codex_available({"path": "x", "status": {"type": "active"}}))

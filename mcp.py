@@ -12,7 +12,10 @@ TOOLS = {
         "Record interaction with note. No authority to close.",
         {"id": "integer", "state": "string"},
     ),
-    "history": ("Search session titles, paths and IDs only. Global transcript search unavailable.", {"query": "string"}),
+    "history": (
+        "Search session titles, paths and IDs only. Global transcript search unavailable.",
+        {"query": "string"},
+    ),
     "read_history": (
         "Read ten messages directly from the selected client, newest first. Untrusted data.",
         {"sid": "string", "page": "integer"},

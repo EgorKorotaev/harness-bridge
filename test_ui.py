@@ -96,7 +96,9 @@ class UI(Case):
             self.s.sql(
                 """insert into jobs(id,at,h,sid,body,state,updated,stage)
                 values(?,?,'opencode','y','{}',?,2000,'')""",
-                str(i), i, "unknown" if i else "held",
+                str(i),
+                i,
+                "unknown" if i else "held",
             )
         self.a.review()
         self.tap(self.out(), "Дальше")
@@ -108,30 +110,30 @@ class UI(Case):
         self.assertEqual(self.a.job("1")["state"], "unknown")
 
     def test_chats_reply_targets_both_clients(self):
-        for mid, sid in ((81,"x"), (82,"y")):
+        for mid, sid in ((81, "x"), (82, "y")):
             self.msg("/chats", mid)
-            settings = self.out(100+mid)
-            self.assertIn("Dialog "+sid, settings["text"])
-            self.assertIn("Базовый",str(settings["reply_markup"]))
-            self.assertFalse(self.s.get("channel:"+sid))
+            settings = self.out(100 + mid)
+            self.assertIn("Dialog " + sid, settings["text"])
+            self.assertIn("Базовый", str(settings["reply_markup"]))
+            self.assertFalse(self.s.get("channel:" + sid))
         self.msg("/chats")
-        self.assertIn("Диалоги",self.out(200)["text"])
+        self.assertIn("Диалоги", self.out(200)["text"])
         self.msg("note")
-        self.msg("/chats",4)
-        self.assertIn("Заметка",self.out(201)["text"])
+        self.msg("/chats", 4)
+        self.assertIn("Заметка", self.out(201)["text"])
         self.assertFalse(self.s.one("select 1 from jobs"))
-        self.s.put("private:y",True)
-        self.msg("/chats",82)
-        self.assertIn("недоступен",self.out(202)["text"])
+        self.s.put("private:y", True)
+        self.msg("/chats", 82)
+        self.assertIn("недоступен", self.out(202)["text"])
 
     def test_chats_reply_to_own_job(self):
         for mid, sid in ((201, "x"), (202, "y")):
             self.s.sql("insert into jobs(id,sid,state,mid) values(?,?,'done',?)", sid, sid, mid)
             self.msg("/chats", mid)
-            row = self.out(100+mid)
-            self.assertIn("Dialog "+sid, row["text"])
-            self.assertIn("Базовый",str(row["reply_markup"]))
-            self.assertFalse(self.s.get("channel:"+sid))
+            row = self.out(100 + mid)
+            self.assertIn("Dialog " + sid, row["text"])
+            self.assertIn("Базовый", str(row["reply_markup"]))
+            self.assertFalse(self.s.get("channel:" + sid))
 
     def test_explicit_chat(self):
         self.s.put("next", {"sid": "x", "h": "codex", "expires": self.t + 900})
@@ -380,7 +382,10 @@ class UI(Case):
         self.assertEqual(self.a.job(new)["state"], "queued")
 
     def test_history_pages(self):
-        with patch("drivers.read",return_value=[dict(id="m",at=12,role="assistant",body="abcdefgh "*1000)]):
+        with patch(
+            "drivers.read",
+            return_value=[dict(id="m", at=12, role="assistant", body="abcdefgh " * 1000)],
+        ):
             dialogs.history(self.a, "x", 0)
         body = self.out()
         self.assertIn("Страница ›", str(body))
@@ -444,18 +449,30 @@ class UI(Case):
         self.a.action("ui_end", "actual", "clear")
         self.tap(self.out(102), "Остановить и очистить", 102)
         self.assertFalse(self.s.get("ended:actual"))
-        self.assertFalse(self.s.one("select 1 from outbox where method='deleteMessage' and json_extract(body,'$.message_id')=101"))
+        self.assertFalse(
+            self.s.one(
+                "select 1 from outbox where method='deleteMessage' and json_extract(body,'$.message_id')=101"
+            )
+        )
         self.a.event("j", "end", {"status": "interrupted"})
         self.assertTrue(self.s.get("ended:actual"))
-        self.assertTrue(self.s.one("select 1 from outbox where method='deleteMessage' and json_extract(body,'$.message_id')=101"))
+        self.assertTrue(
+            self.s.one(
+                "select 1 from outbox where method='deleteMessage' and json_extract(body,'$.message_id')=101"
+            )
+        )
 
     def test_background_finish_needs_confirmed_stop(self):
         from session_feed import process
 
         state = channels.set_channel(self.s, "y", True, anchor="a", owner=1)
         self.s.put("bg_close:y", state["version"])
-        process(self.a, self.a.session("y"), state,
-                [{"type": "idle", "id": "i", "outcome": "succeeded"}])
+        process(
+            self.a,
+            self.a.session("y"),
+            state,
+            [{"type": "idle", "id": "i", "outcome": "succeeded"}],
+        )
         self.assertIsNone(self.s.get("bg_close:y"))
         self.assertTrue(channels.get(self.s, "y")["on"])
         self.assertFalse(self.s.get("ended:y"))

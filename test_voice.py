@@ -7,19 +7,19 @@ import json
 
 class Audio(test_engine.Events):
     def test_no_fulltext_after_delivery(self):
-        s=self.s
-        r=Voice(s,1)
-        s.put("voice","voice")
-        r.deliver(r.job("a"),"MainAnswer<voice>SpokenAnswer</voice>",{},True)
-        row=s.claim()
-        self.assertNotIn("reply_markup",json.loads(row["body"]))
-        s.atomic(s.receipt,row,dict(message_id=195))
+        s = self.s
+        r = Voice(s, 1)
+        s.put("voice", "voice")
+        r.deliver(r.job("a"), "MainAnswer<voice>SpokenAnswer</voice>", {}, True)
+        row = s.claim()
+        self.assertNotIn("reply_markup", json.loads(row["body"]))
+        s.atomic(s.receipt, row, dict(message_id=195))
         s.atomic(s.recover)
         self.assertFalse(s.one("select 1 from buttons where mid=195"))
-        saved=str(list(s.db.iterdump()))
-        self.assertNotIn("MainAnswer",saved)
-        self.assertNotIn("SpokenAnswer",saved)
-        self.assertEqual(s.one("select sid from routes where mid=195")[0],"a")
+        saved = str(list(s.db.iterdump()))
+        self.assertNotIn("MainAnswer", saved)
+        self.assertNotIn("SpokenAnswer", saved)
+        self.assertEqual(s.one("select sid from routes where mid=195")[0], "a")
 
     def test_no_speak_button(self):
         s = self.s
@@ -40,8 +40,8 @@ class Audio(test_engine.Events):
         r.deliver(r.job("a"), "Попробуй `/menu` или `/access`.<voice>Готово</voice>", {}, True)
         rows = list(self.s.sql("select method,body from outbox"))
         self.assertEqual([x[0] for x in rows], ["sendVoice"])
-        self.assertNotIn("reply_markup",json.loads(rows[0][1]))
-        self.assertIn("/menu",json.loads(rows[0][1])["_text"])
+        self.assertNotIn("reply_markup", json.loads(rows[0][1]))
+        self.assertIn("/menu", json.loads(rows[0][1])["_text"])
 
     def test_opencode_caption_and_link(self):
         self.s.put("voice", "voice")

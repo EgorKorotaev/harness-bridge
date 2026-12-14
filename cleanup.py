@@ -1,5 +1,7 @@
 """Telegram-only cleanup of owner-confirmed, archived exchanges."""
 
+from i18n import fragment
+
 from store import uid
 import json
 
@@ -110,7 +112,7 @@ def past(app, op, h, page=0, sid=None, snapshot=None):
             if ids:
                 keys.append(
                     (
-                        f"{safe(row['title'])} · {key[-5:]} · {len(ids)} сообщ.",
+                        f"{safe(row['title'])} · {key[-5:]} · {len(ids)}{fragment(app.s, ' сообщ.')}",
                         "past_preview",
                         h,
                         page,
@@ -125,9 +127,16 @@ def past(app, op, h, page=0, sid=None, snapshot=None):
                    where method='deleteMessage' and json_extract(route,'$.batch')=?""",
                 last["batch"],
             )
-            hint = f"Последняя очистка · Telegram подтвердил {row[1] or 0} из {row[0]}"
+            hint = f"{fragment(app.s, 'Последняя очистка · Telegram подтвердил ')}{row[1] or 0}{fragment(app.s, ' из ')}{row[0]}"
         return app.page(
-            "Прошлые сессии · " + h, keys, page, "past_list", [h, page], 1, None, hint=hint
+            fragment(app.s, "Прошлые сессии · ") + h,
+            keys,
+            page,
+            "past_list",
+            [h, page],
+            1,
+            None,
+            hint=hint,
         )
     ses = app.session(sid)
     if (
@@ -144,7 +153,7 @@ def past(app, op, h, page=0, sid=None, snapshot=None):
         return app.say("Список изменился. Проверь заново.", back, menu=True)
     if op == "past_preview":
         return app.say(
-            f"{h} · {ses['title']} · {sid[-5:]}\nУдалить из Telegram {len(ids)} сообщений? Включены запросы, ответы и закрытые карточки доступа. Локальная история и заметки останутся.",
+            f"{h} · {ses['title']} · {sid[-5:]}{fragment(app.s, '\nУдалить из Telegram ')}{len(ids)}{fragment(app.s, ' сообщений? Включены запросы, ответы и закрытые карточки доступа. Локальная история и заметки останутся.')}",
             [("Удалить", "past_confirm", h, page, sid, ids), *back, ("Отмена", "close")],
             menu=True,
             ttl=180,
@@ -153,7 +162,7 @@ def past(app, op, h, page=0, sid=None, snapshot=None):
         enqueue(s, sid, app.owner, ids)
         s.put("past_cleanup:" + h, dict(owner=app.owner, batch=s.get("cleanup_batch:" + sid)))
         return app.say(
-            f"В очереди на удаление · {len(ids)}. Выбранный диалог сохранён.",
+            f"{fragment(app.s, 'В очереди на удаление · ')}{len(ids)}{fragment(app.s, '. Выбранный диалог сохранён.')}",
             [("К списку", "past_list", h, page), ("Закрыть", "close")],
             menu=True,
         )
@@ -364,7 +373,13 @@ def close_ids(s, sid, owner):
         elif r["parent"] in parents and not r["external"]:
             text = (r["text"] or "").strip()
             # Commands rejected before dispatch and direct answers have no jobs.
-            cmd = text.split(maxsplit=1)[0].lower().removesuffix(("@" + s.get("bot_username", "").lower())) if text else ""
+            cmd = (
+                text.split(maxsplit=1)[0]
+                .lower()
+                .removesuffix(("@" + s.get("bot_username", "").lower()))
+                if text
+                else ""
+            )
             linked = (r["parent"] in questions and not text.startswith("/")) or (
                 cmd in ("/goal", "/review", "/compact", "/plan", "/fork")
                 or text in ("/chats", "/more", "/actions", "/settings")
@@ -427,11 +442,11 @@ def menu(app, op, sid, mode=None, snapshot=None):
         return app.finish_menu("Автоочистка выключена")
     if op in ("cleanup", "clean_off"):
         auto = s.get(setting) == app.owner
-        text = (
-            name
-            + "\nТолько в Telegram. Один обмен — твой запрос и все части ответа, включая голос."
+        text = name + fragment(
+            app.s,
+            "\nТолько в Telegram. Один обмен — твой запрос и все части ответа, включая голос.",
         )
-        text += "\nАвтоочистка " + ("включена" if auto else "выключена")
+        text += fragment(app.s, "\nАвтоочистка ") + fragment(s, "включена" if auto else "выключена")
         batch = s.get("cleanup_batch:" + sid)
         if batch:
             result = s.one(
@@ -439,7 +454,7 @@ def menu(app, op, sid, mode=None, snapshot=None):
                            where json_extract(route,'$.batch')=?""",
                 batch,
             )
-            text += f"\nПоследняя очистка · Telegram подтвердил {result[1] or 0} из {result[0]}"
+            text += f"{fragment(app.s, '\nПоследняя очистка · Telegram подтвердил ')}{result[1] or 0}{fragment(app.s, ' из ')}{result[0]}"
         keys = [
             ("Оставить два последних", "clean_preview", sid, "two"),
             ("Удалить все завершённые", "clean_preview", sid, "all"),
@@ -455,7 +470,7 @@ def menu(app, op, sid, mode=None, snapshot=None):
     if op == "clean_preview":
         text = (
             name
-            + f"\nК удалению сейчас · {len(ids)} сообщений. Включены твои запросы и связанные ответы."
+            + f"{fragment(app.s, '\nК удалению сейчас · ')}{len(ids)}{fragment(app.s, ' сообщений. Включены твои запросы и связанные ответы.')}"
         )
         if mode == "auto":
             text += "\nЗатем после каждого ответа будут оставаться два последних обмена."
@@ -481,4 +496,8 @@ def menu(app, op, sid, mode=None, snapshot=None):
         s.put(setting, app.owner)
     enqueue(s, sid, app.owner, ids)
     text = "Автоочистка включена. " if mode == "auto" else ""
-    return app.say(text + f"В очереди на удаление · {len(ids)}. Результат в /clear.", menu=True)
+    return app.say(
+        text
+        + f"{fragment(app.s, 'В очереди на удаление · ')}{len(ids)}{fragment(app.s, '. Результат в /clear.')}",
+        menu=True,
+    )

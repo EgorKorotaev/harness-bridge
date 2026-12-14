@@ -1,7 +1,7 @@
 """Pair a private Telegram chat before enabling any inbox or history writes."""
+
 import getpass
 import hmac
-import json
 import os
 import re
 import secrets
@@ -10,7 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from clients import Bot, DATA, Offline
+from clients import Bot, DATA
 from system_paths import WINDOWS
 
 
@@ -87,8 +87,11 @@ def identify(bot, expected=None):
 def private_user(message, user):
     chat = message.get("chat") or {}
     ident = user.get("id")
-    if type(ident) is int and ident > 0 and not user.get("is_bot") and (
-        chat.get("type") == "private" and chat.get("id") == ident
+    if (
+        type(ident) is int
+        and ident > 0
+        and not user.get("is_bot")
+        and (chat.get("type") == "private" and chat.get("id") == ident)
     ):
         return ident
 
@@ -122,7 +125,7 @@ class Challenge:
         if cb:
             if not self.user or ident != self.user or message.get("message_id") != self.card:
                 return None
-            if not hmac.compare_digest(str(cb.get("data","")).encode(), self.confirm.encode()):
+            if not hmac.compare_digest(str(cb.get("data", "")).encode(), self.confirm.encode()):
                 return None
             self.used = True
             return ident, "ru" if ru else "en"
@@ -130,21 +133,40 @@ class Challenge:
         if self.user:
             return None
         if text == "/start":
-            self.bot.call("sendMessage", chat_id=ident, text=(
-                "Введи одноразовый код с компьютера." if ru else "Enter the one-time code from your computer."
-            ))
+            self.bot.call(
+                "sendMessage",
+                chat_id=ident,
+                text=(
+                    "Введи одноразовый код с компьютера."
+                    if ru
+                    else "Enter the one-time code from your computer."
+                ),
+            )
         elif re.fullmatch(r"[0-9]{8}", text):
             if not hmac.compare_digest(self.code, text):
                 self.remaining -= 1
                 self.check()
                 return None
             self.user = ident
-            self.card = self.bot.call("sendMessage", chat_id=ident, text=(
-                "Привязать этот аккаунт к Harness Bridge? У него будет доступ к агентам на компьютере."
-                if ru else "Link this account to Harness Bridge? It will have access to agents on your computer."
-            ), reply_markup={"inline_keyboard":[[{
-                "text":"Подтвердить" if ru else "Confirm", "callback_data":self.confirm
-            }]]})["message_id"]
+            self.card = self.bot.call(
+                "sendMessage",
+                chat_id=ident,
+                text=(
+                    "Привязать этот аккаунт к Harness Bridge? У него будет доступ к агентам на компьютере."
+                    if ru
+                    else "Link this account to Harness Bridge? It will have access to agents on your computer."
+                ),
+                reply_markup={
+                    "inline_keyboard": [
+                        [
+                            {
+                                "text": "Подтвердить" if ru else "Confirm",
+                                "callback_data": self.confirm,
+                            }
+                        ]
+                    ]
+                },
+            )["message_id"]
         return None
 
 
@@ -155,35 +177,48 @@ def pair(s, token, display=print, factory=Bot):
     if s.get("owner"):
         if s.get("bot_id") != me["id"]:
             raise PairingError("different_bot")
-        save_secret(token,s.folder)
+        save_secret(token, s.folder)
         s.put("bot_username", me["username"])
         return s.get("owner")
     # Probe the receiver before showing a fresh code. Ignore old updates.
-    save_secret(token,s.folder)
-    backlog = bot.call("getUpdates",timeout=1)
-    offset = max((u["update_id"]+1 for u in backlog),default=0)
-    while len(backlog)==100:
-        backlog = bot.call("getUpdates",offset=offset,timeout=0)
-        offset = max((u["update_id"]+1 for u in backlog),default=offset)
+    save_secret(token, s.folder)
+    backlog = bot.call("getUpdates", timeout=1)
+    offset = max((u["update_id"] + 1 for u in backlog), default=0)
+    while len(backlog) == 100:
+        backlog = bot.call("getUpdates", offset=offset, timeout=0)
+        offset = max((u["update_id"] + 1 for u in backlog), default=offset)
     challenge = Challenge(bot)
     display(f"https://t.me/{me['username']}\n{challenge.code}")
     while True:
         challenge.check()
-        updates = bot.call("getUpdates", offset=offset, timeout=5,
-                           allowed_updates=["message","callback_query"])
+        updates = bot.call(
+            "getUpdates", offset=offset, timeout=5, allowed_updates=["message", "callback_query"]
+        )
         for update in updates:
-            offset = update["update_id"]+1
+            offset = update["update_id"] + 1
             confirmed = challenge.accept(update)
             if not confirmed:
                 continue
             owner, lang = confirmed
+
             def commit():
                 if s.get("owner"):
                     raise PairingError("already_paired")
-                for k,v in dict(owner=owner,bot_id=me["id"],bot_username=me["username"],
-                                telegram_language=lang,offset=offset,initialized=True).items():
-                    s.put(k,v)
-                s.send("editMessageText", {"owner":owner}, message_id=challenge.card,
-                       text="Подключено · /menu" if lang=="ru" else "Connected · /menu")
+                for k, v in dict(
+                    owner=owner,
+                    bot_id=me["id"],
+                    bot_username=me["username"],
+                    telegram_language=lang,
+                    offset=offset,
+                    initialized=True,
+                ).items():
+                    s.put(k, v)
+                s.send(
+                    "editMessageText",
+                    {"owner": owner},
+                    message_id=challenge.card,
+                    text="Подключено · /menu" if lang == "ru" else "Connected · /menu",
+                )
+
             s.atomic(commit)
             return owner

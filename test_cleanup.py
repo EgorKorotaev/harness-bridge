@@ -174,7 +174,12 @@ class Conversation(Case):
         for _ in range(4):
             drain(self.s, bot)
         self.assertEqual(bot.call.call_count, 4)
-        self.assertEqual(self.s.one("select count(*) from outbox where method='deleteMessage' and state='sent'")[0], 3)
+        self.assertEqual(
+            self.s.one("select count(*) from outbox where method='deleteMessage' and state='sent'")[
+                0
+            ],
+            3,
+        )
 
     def test_switch_pc_keeps_history(self):
         self.exchange(10)

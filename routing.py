@@ -1,8 +1,10 @@
+from i18n import fragment
 import json
 from store import uid
 
 ACTION_COMMANDS = {"/actions", "/settings", "/plan", "/goal", "/review", "/compact", "/fork"}
 from drivers import ADAPTERS
+
 HARNESSES = tuple(ADAPTERS)
 MENU_COMMANDS = {
     "/new",
@@ -103,12 +105,21 @@ class Router:
             self.s.send("deleteMessage", {"owner": self.owner}, message_id=self.edit)
         self.edit = None
 
-    def say(self, text, buttons=(), mid=None, route=None, menu=False, ttl=900, html=False,localize=True):
+    def say(
+        self, text, buttons=(), mid=None, route=None, menu=False, ttl=900, html=False, localize=True
+    ):
         s = self.s
         import i18n
-        lang=i18n.current(s)
-        if localize and not html and not (route and any(route.get(k) for k in ("release","preview","question","note"))):
-            text=i18n.ui_text(s,text)
+
+        lang = i18n.current(s)
+        if (
+            localize
+            and not html
+            and not (
+                route and any(route.get(k) for k in ("release", "preview", "question", "note"))
+            )
+        ):
+            text = i18n.ui_text(s, text)
         if self.browsing and self.edit and not route:
             menu = True
             buttons = list(buttons)
@@ -138,10 +149,13 @@ class Router:
             keys = []
 
             def button(label, *act):
-                if act[0] not in ("answer","download") and not (
-                        act[0]=="sheet" and len(act)>2 and act[2]=="path" and label not in
-                        ("📂 Выбери папку","↑ На уровень выше","⌂ Домой")):
-                    label=i18n.label(label,lang)
+                if act[0] not in ("answer", "download") and not (
+                    act[0] == "sheet"
+                    and len(act) > 2
+                    and act[2] == "path"
+                    and label not in ("📂 Выбери папку", "↑ На уровень выше", "⌂ Домой")
+                ):
+                    label = i18n.label(label, lang)
                 key = uid()
                 s.sql(
                     "insert into buttons values(?,?,?,?,?,null)",
@@ -169,6 +183,7 @@ class Router:
     def callback(self, c):
         s = self.s
         from i18n import ui_text
+
         mid = c["message"]["message_id"]
         b = s.one(
             "select * from buttons where id=? and owner=? and mid=?",
@@ -179,7 +194,7 @@ class Router:
         ok = b and b["expires"] > s.now() and not s.get("pause")
         if ok:
             action = json.loads(b["action"])
-            if action[0] in ("fulltext","speak"):
+            if action[0] in ("fulltext", "speak"):
                 ok = False
         stale = "Устарело"
         if not ok and b and b["expires"] <= s.now():
@@ -191,7 +206,7 @@ class Router:
         ack = s.send(
             "answerCallbackQuery",
             callback_query_id=c["id"],
-            text=ui_text(s,"Принято" if ok else stale),
+            text=ui_text(s, "Принято" if ok else stale),
         )
         if not ok:
             if b and not s.get("pause") and b["expires"] <= s.now():
@@ -261,7 +276,7 @@ class Router:
                 # The sender sees this update only after the input transaction commits.
                 body = {"callback_query_id": c["id"]}
                 if self.toast:
-                    body["text"] = ui_text(s,self.toast)[:180]
+                    body["text"] = ui_text(s, self.toast)[:180]
                 s.sql("update outbox set body=? where id=?", json.dumps(body), ack)
             if self.edit and completed_menu and not self.temporary:
                 # Only menu buttons bound to a bot receipt reach this branch.
@@ -355,7 +370,11 @@ class Router:
         words = text.split(maxsplit=1)
         cmd = words[0] if words else ""
         rest = words[1] if len(words) > 1 else ""
-        if cmd.startswith("/") and "@" in cmd and not cmd.lower().endswith(("@" + s.get("bot_username", "").lower())):
+        if (
+            cmd.startswith("/")
+            and "@" in cmd
+            and not cmd.lower().endswith(("@" + s.get("bot_username", "").lower()))
+        ):
             return self.note(mid, body)
         cmd = cmd.lower().split("@")[0]
         if (
@@ -493,7 +512,10 @@ class Router:
             s.put("next", None)
             if j:
                 return self.dispatch(j, sid)
-            return self.say(f"{h} · {ses['title']}\nОтветь через Reply.", route=dict(sid=sid))
+            return self.say(
+                f"{h} · {ses['title']}{fragment(self.s, '\nОтветь через Reply.')}",
+                route=dict(sid=sid),
+            )
         if op == "cancel":
             if args[0]:
                 s.sql(

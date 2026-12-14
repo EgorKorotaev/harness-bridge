@@ -1,5 +1,7 @@
 """One property sheet for drafts and existing sessions."""
 
+from i18n import fragment
+
 import queue
 import subprocess
 from pathlib import Path
@@ -15,21 +17,29 @@ from voice import MODES, VOICES
 
 RIGHTS = {"base": "Базовый", "auto": "В пределах проекта", "full": "Полный"}
 from drivers import ADAPTERS
-from i18n import current,label as translated,tr
-H = {k: v.title for k,v in ADAPTERS.items()}
+from i18n import current, label as translated, tr
+
+H = {k: v.title for k, v in ADAPTERS.items()}
 WARN = "⚠️ Полный доступ\nАгент сможет выполнять команды и изменять файлы за пределами проекта без отдельных подтверждений. Ты принимаешь ответственность за последствия?"
 CLOSE = ("Закрыть", "close")
 
 
 def defaults(s, h, row=None):
     if not row:
-        row = next((x for x in recent(s) if x["h"] == h and (x["touched"] or not x["sid"].startswith("new-"))), None)
+        row = next(
+            (
+                x
+                for x in recent(s)
+                if x["h"] == h and (x["touched"] or not x["sid"].startswith("new-"))
+            ),
+            None,
+        )
     path = Path(row["path"]) if row else documents() / "HarnessBridge"
     return {
         "h": h,
         "path": str(path),
         "suggested": not row and not path.exists(),
-        "model": row["model"] if row else s.get("default_model:"+h,""),
+        "model": row["model"] if row else s.get("default_model:" + h, ""),
         "mode": "base",
         "voice": s.get("voice:" + row["sid"]) if row else None,
         "clean": s.get("auto_clean:" + row["sid"]) if row else None,
@@ -46,7 +56,7 @@ def proposals(app):
         d = app.s.get("draft:" + h)
         option = d or defaults(app.s, h)
         info = (
-            f"{Path(option['path']).name} · {option['model'] or translated('Выбери модель',current(app.s))}"
+            f"{Path(option['path']).name} · {option['model'] or translated('Выбери модель', current(app.s))}"
             if visible(app.s, "", option["path"]) or option.get("suggested")
             else "Выбери проект"
         )
@@ -77,7 +87,9 @@ def split(d):
 
 def check(s, d):
     p = Path(d["path"])
-    if not visible(s, "", p) and not (d.get("suggested") and not p.exists() and visible(s, "", p.parent)):
+    if not visible(s, "", p) and not (
+        d.get("suggested") and not p.exists() and visible(s, "", p.parent)
+    ):
         return "Выбери доступный проект."
     model, variant = split(d)
     choices = options(d["h"])
@@ -148,12 +160,21 @@ def enter_path(app, target, rev, parent, text):
             p = Path(parent) / p
         if p.is_absolute() and visible(app.s, "", p):
             return sheet(app, target, "path", 0, str(p))
-        if (p.is_absolute() and ".." not in p.parts and not p.exists()
-                and visible(app.s, "", p.parent) and valid_folder(p)):
+        if (
+            p.is_absolute()
+            and ".." not in p.parts
+            and not p.exists()
+            and visible(app.s, "", p.parent)
+            and valid_folder(p)
+        ):
             return app.say(
-                "Создать папку?\n" + str(p),
-                [("Создать папку", "property", target, rev, "mkdir", str(p)),
-                 ("Отмена", "sheet", target)], menu=True, ttl=180,
+                fragment(app.s, "Создать папку?\n") + str(p),
+                [
+                    ("Создать папку", "property", target, rev, "mkdir", str(p)),
+                    ("Отмена", "sheet", target),
+                ],
+                menu=True,
+                ttl=180,
             )
     except (OSError, ValueError, RuntimeError):
         pass
@@ -190,7 +211,7 @@ def sheet(app, target, field="", page=0, query="", notice=""):
     model, variant = split(d)
     lines = [head]
     if notice:
-        lines.append(translated(notice,current(s)))
+        lines.append(translated(notice, current(s)))
     keys = []
     route = None
     if field == "path" and draft:
@@ -201,13 +222,15 @@ def sheet(app, target, field="", page=0, query="", notice=""):
         dirs = []
         if root:
             try:
-                dirs = [(p.name, "sheet", target, "path", 0, str(p))
-                        for p in sorted(root.iterdir())
-                        if not p.name.startswith(".") and visible(s, "", p)]
+                dirs = [
+                    (p.name, "sheet", target, "path", 0, str(p))
+                    for p in sorted(root.iterdir())
+                    if not p.name.startswith(".") and visible(s, "", p)
+                ]
             except OSError:
                 root = None
         lines.append("📂 " + (str(root) if root else "Папка недоступна"))
-        lines.append(translated("Ответь полным путём или именем новой подпапки.",current(s)))
+        lines.append(translated("Ответь полным путём или именем новой подпапки.", current(s)))
         if root:
             keys.append(pick("Выбрать эту папку", "path", str(root)))
             if root.parent != root:
@@ -216,8 +239,10 @@ def sheet(app, target, field="", page=0, query="", notice=""):
             keys.append(("⌂ Домой", "sheet", target, "path", 0, str(HOME)))
         if WINDOWS:
             import os
-            keys.append([(drive[:2], "sheet", target, "path", 0, drive)
-                         for drive in os.listdrives()][:8])
+
+            keys.append(
+                [(drive[:2], "sheet", target, "path", 0, drive) for drive in os.listdrives()][:8]
+            )
         route = {"folder": [target, rev, str(root) if root else None]}
         keys += dirs[page * 6 : page * 6 + 6]
         nav = [
@@ -234,7 +259,7 @@ def sheet(app, target, field="", page=0, query="", notice=""):
             if h == "opencode":
                 names = catalog.ranked_models(s, names)
             names = [n for n in names if all(t in n.casefold() for t in query.casefold().split())]
-            lines.append(tr(s,"ui.model_count_reply_to_this_card_to_search",count=len(names)))
+            lines.append(tr(s, "ui.model_count_reply_to_this_card_to_search", count=len(names)))
             for n, name in enumerate(names[page * 6 : page * 6 + 6], 1):
                 lines.append(f"{n}. {safe(name)[:160]}")
             nums = [
@@ -265,29 +290,41 @@ def sheet(app, target, field="", page=0, query="", notice=""):
         ]
     elif field == "access":
         lines.append(
-            tr(s,"ui.current_mode",mode=translated(RIGHTS[d["mode"]],current(s)))
-            + "\n"+translated("Повышение до завершения диалога или отзыва. Ограничения клиента сохраняются.",current(s))
+            tr(s, "ui.current_mode", mode=translated(RIGHTS[d["mode"]], current(s)))
+            + "\n"
+            + translated(
+                "Повышение до завершения диалога или отзыва. Ограничения клиента сохраняются.",
+                current(s),
+            )
         )
         keys = [pick(v, "mode", k) for k, v in RIGHTS.items()]
     else:
         if draft and not notice:
             problem = check(s, d)
             if problem:
-                lines.append(translated(problem,current(s)))
+                lines.append(translated(problem, current(s)))
         if not draft:
             lines.append("📂 " + safe(d["path"]))
         if not draft and app.active(target):
-            lines.append(translated("Ход выполняется. Новая модель и вариант — со следующего запроса.",current(s)))
+            lines.append(
+                translated(
+                    "Ход выполняется. Новая модель и вариант — со следующего запроса.", current(s)
+                )
+            )
         if draft:
             if visible(s, "", d["path"]) or d.get("suggested"):
-                lines.append(tr(s,"ui.create_folder_path",path=d["path"]) if d.get("suggested") else "📂 "+d["path"])
+                lines.append(
+                    tr(s, "ui.create_folder_path", path=d["path"])
+                    if d.get("suggested")
+                    else "📂 " + d["path"]
+                )
             keys.append(
                 tab(
                     "📂 " + (Path(d["path"]).name if visible(s, "", d["path"]) else "Выбери папку"),
                     "path",
                 )
             )
-        lines.append(safe(d["model"]) or translated("Модель не выбрана",current(s)))
+        lines.append(safe(d["model"]) or translated("Модель не выбрана", current(s)))
         voice = d["voice"] or s.get("voice", "both")
         clean = d["clean"] if d["clean"] is not None else s.get("global_clean")
         keys += [
@@ -313,7 +350,7 @@ def sheet(app, target, field="", page=0, query="", notice=""):
                     else ("📡 Подключить", "ui_connect", target)
                 )
             keys.append(CLOSE)
-        return app.say("\n".join(lines), keys, menu=True,localize=False)
+        return app.say("\n".join(lines), keys, menu=True, localize=False)
     return app.say(
         "\n".join(lines),
         keys + [back, CLOSE],
@@ -412,10 +449,17 @@ def global_voice(app, h=None):
         keys = [(v, "global_voice", h, v) for v in VOICES]
         text = H[h] + " · " + s.get("speaker:" + h, "aidar" if h == "codex" else "baya")
     else:
-        text = (
-            tr(s,"ui.global_mode_mode",mode=translated(MODES[s.get("voice","both")],current(s)))
-            + "\nОтражение повторяет формат ввода. Для одного диалога отправь /voice через Reply."
+        text = tr(
+            s, "ui.global_mode_mode", mode=translated(MODES[s.get("voice", "both")], current(s))
+        ) + fragment(
+            app.s,
+            "\nОтражение повторяет формат ввода. Для одного диалога отправь /voice через Reply.",
         )
         keys = [(v, "global_voice", None, k) for k, v in MODES.items()]
-        keys.append([(tr(s,"ui.name_speaker",name=title), "global_voice", k, None) for k, title in H.items()])
+        keys.append(
+            [
+                (tr(s, "ui.name_speaker", name=title), "global_voice", k, None)
+                for k, title in H.items()
+            ]
+        )
     return app.say(text, keys + [CLOSE], menu=True)

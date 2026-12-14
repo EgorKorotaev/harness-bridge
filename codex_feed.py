@@ -90,7 +90,8 @@ def run_codex(stop):
                     if not c:
                         c = Codex()
                     from drivers import external
-                    remote=external(s,sid)
+
+                    remote = external(s, sid)
                     thread = c.call("thread/read", threadId=remote, includeTurns=False)["thread"]
                     if (
                         thread["id"] != remote
@@ -103,10 +104,11 @@ def run_codex(stop):
                         break
                     try:
                         from goal_cards import sync
-                        goal = c.call("thread/goal/get",threadId=remote).get("goal")
+
+                        goal = c.call("thread/goal/get", threadId=remote).get("goal")
                         if not stop.is_set():
-                            s.atomic(sync,s,sid,goal)
-                    except (Offline,KeyError):
+                            s.atomic(sync, s, sid, goal)
+                    except (Offline, KeyError):
                         pass
                     s.atomic(ingest, app, ses, state, turns)
                     s.put("feed_error:" + sid, None)

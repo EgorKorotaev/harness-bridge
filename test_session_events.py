@@ -95,9 +95,9 @@ class Results(BridgeCase):
             self.s.atomic(self.s.receipt, self.s.claim(), dict(message_id=50 + i))
         self.s.atomic(self.s.recover)
         self.assertTrue(all(json.loads(r["body"]) == {} for r in self.rows()))
-        self.assertIs(self.s.get("result:a"),True)
-        self.deliver("a","first")
-        self.assertEqual(len(self.rows()),3)
+        self.assertIs(self.s.get("result:a"), True)
+        self.deliver("a", "first")
+        self.assertEqual(len(self.rows()), 3)
         self.assertEqual(self.s.one("select sid from routes where mid=50")[0], "sid")
 
     def test_reconnect(self):

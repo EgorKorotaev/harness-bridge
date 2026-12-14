@@ -1,5 +1,7 @@
 """Owner-facing Telegram routes and menus."""
 
+from i18n import fragment
+
 import json
 
 import actions
@@ -38,7 +40,11 @@ class Interface(WorkQueue):
         chunks = text.split(maxsplit=1)
         cmd = (chunks[0] if chunks else "").lower()
         rest = chunks[1].strip() if len(chunks) > 1 else ""
-        if cmd.startswith("/") and "@" in cmd and not cmd.endswith(("@" + s.get("bot_username", "").lower())):
+        if (
+            cmd.startswith("/")
+            and "@" in cmd
+            and not cmd.endswith(("@" + s.get("bot_username", "").lower()))
+        ):
             return self.note(mid, body)
         cmd = cmd.split("@")[0]
         ref, r, inherited = self.reply_route(m)
@@ -130,7 +136,7 @@ class Interface(WorkQueue):
             return self.say(
                 "Общие настройки",
                 [
-                    ("🌐 Язык интерфейса","language","show"),
+                    ("🌐 Язык интерфейса", "language", "show"),
                     ("Голос и дикторы", "open_ui", "voice"),
                     ("Автоочистка", "global_clean"),
                     ("‹ Ещё", "open_ui", "more"),
@@ -189,8 +195,9 @@ class Interface(WorkQueue):
                 menu=True,
             )
         from i18n import tr
-        title=tr(self.s,f"guide.{page}.title")
-        body=tr(self.s,f"guide.{page}.body")
+
+        title = tr(self.s, f"guide.{page}.title")
+        body = tr(self.s, f"guide.{page}.body")
         nav = [
             (txt, "guide", i)
             for txt, i in (("←", page - 1), ("→", page + 1))
@@ -204,23 +211,37 @@ class Interface(WorkQueue):
         s = self.s
         if op == "language":
             from i18n import tr
-            choices={"auto":tr(s,"ui.automatic"),"ru":"Русский","en":"English"}
+
+            choices = {"auto": tr(s, "ui.automatic"), "ru": "Русский", "en": "English"}
             if a[0] in choices:
-                s.put("language",a[0])
+                s.put("language", a[0])
                 return self.open_ui("general")
-            return self.say("Язык интерфейса",[
-                (("✓ " if s.get("language","auto")==k else "")+label,"language",k)
-                for k,label in choices.items()]+[("⚙ Общие настройки","open_ui","general"),CLOSE],menu=True)
+            return self.say(
+                "Язык интерфейса",
+                [
+                    (("✓ " if s.get("language", "auto") == k else "") + label, "language", k)
+                    for k, label in choices.items()
+                ]
+                + [("⚙ Общие настройки", "open_ui", "general"), CLOSE],
+                menu=True,
+            )
         if op == "install_release":
             from updates import choose
-            return choose(self,*a)
+
+            return choose(self, *a)
         if op == "parked":
             q = s.one("select * from questions where id=? and state='parked'", a[0])
-            if not q or not self.allowed(q["sid"]) or q["job"] not in self.live or self.job(q["job"])["state"]!="running":
+            if (
+                not q
+                or not self.allowed(q["sid"])
+                or q["job"] not in self.live
+                or self.job(q["job"])["state"] != "running"
+            ):
                 return self.say("Запрос уже закрыт.", menu=True)
             s.sql("update questions set state='expired' where id=?", a[0])
             from interactive import Interactive
-            return Interactive.ask(self,q["job"],*json.loads(q["body"]))
+
+            return Interactive.ask(self, q["job"], *json.loads(q["body"]))
         if op in (
             "queue_op",
             "ui_connect",
@@ -335,14 +356,14 @@ class Interface(WorkQueue):
             ids = cleanup.candidates(s, sid, self.owner, mode)
             if snapshot is None or ids != snapshot:
                 return self.say(
-                    f"Удалить из Telegram {len(ids)} сообщений вместе с запросами? Архив на ПК и заметки сохранятся.",
+                    f"{fragment(self.s, 'Удалить из Telegram ')}{len(ids)}{fragment(self.s, ' сообщений вместе с запросами? Архив на ПК и заметки сохранятся.')}",
                     ([("Удалить", "clean_ui", sid, mode, ids)] if ids else [])
                     + [("Назад", "clean_ui", sid), CLOSE],
                     menu=True,
                     ttl=180,
                 )
             cleanup.enqueue(s, sid, self.owner, ids)
-            return self.finish_menu("В очереди на удаление · " + str(len(ids)))
+            return self.finish_menu(fragment(self.s, "В очереди на удаление · ") + str(len(ids)))
         count = len(cleanup.candidates(s, sid, self.owner, 0))
         batch = s.get("cleanup_batch:" + sid)
         info = ""
@@ -351,9 +372,11 @@ class Interface(WorkQueue):
                 "select count(*),sum(state='sent') from outbox where method='deleteMessage' and json_extract(route,'$.batch')=?",
                 batch,
             )
-            info = f"\nПодтверждено удалений · {result[1] or 0} из {result[0]}"
+            info = f"{fragment(self.s, '\nПодтверждено удалений · ')}{result[1] or 0}{fragment(self.s, ' из ')}{result[0]}"
         return self.say(
-            label(s, self.session(sid)) + f"\nЗавершённые обмены · {count} сообщений" + info,
+            label(s, self.session(sid))
+            + f"{fragment(self.s, '\nЗавершённые обмены · ')}{count}{fragment(self.s, ' сообщений')}"
+            + info,
             [
                 ("Удалить завершённые", "clean_ui", sid, 0),
                 ("Оставить два обмена", "clean_ui", sid, 2),
@@ -368,9 +391,12 @@ class Interface(WorkQueue):
         if mode is None:
             enabled = bool(s.get("global_clean"))
             return self.say(
-                "Автоочистка · "
-                + ("включена" if enabled else "выключена")
-                + "\nПосле следующего ответа в каждом диалоге останутся два обмена. Индивидуальные настройки сохраняются.",
+                fragment(self.s, "Автоочистка · ")
+                + fragment(s, "включена" if enabled else "выключена")
+                + fragment(
+                    self.s,
+                    "\nПосле следующего ответа в каждом диалоге останутся два обмена. Индивидуальные настройки сохраняются.",
+                ),
                 [
                     (
                         "Выключить" if enabled else "Подтвердить включение",
@@ -407,14 +433,21 @@ class Interface(WorkQueue):
         ]
         keys = []
         from system_paths import executable
+
         for r in s.sql("select substr(k,11),v from kv where k like 'pin_error:%' and v!='null'"):
             if self.allowed(r[0]):
-                lines.append(badge(s,r[0]) + " · не удалось обновить закрепление цели")
+                lines.append(
+                    badge(s, r[0]) + fragment(self.s, " · не удалось обновить закрепление цели")
+                )
         if s.get("menu") == "conflict":
             lines.append("У бота другое меню. Команды сохранены без изменений.")
-        last=s.one("select kind from events where kind in ('voice','voice_failed') order by at desc,rowid desc limit 1")
-        if last and last[0]=="voice_failed":
-            lines.append("Голос недоступен. Проверь модель Silero и Agent Voice 0.2 на ПК. Затем подключи Voice заново через harness-bridge voice auto.")
+        last = s.one(
+            "select kind from events where kind in ('voice','voice_failed') order by at desc,rowid desc limit 1"
+        )
+        if last and last[0] == "voice_failed":
+            lines.append(
+                "Голос недоступен. Проверь модель Silero и Agent Voice 0.2 на ПК. Затем подключи Voice заново через harness-bridge voice auto."
+            )
 
         lines.append(
             "Codex · " + ("клиент установлен" if executable("codex") else "клиент не найден")
@@ -423,30 +456,44 @@ class Interface(WorkQueue):
             "select count(*) from outbox where method in ('sendMessage','sendVoice','sendDocument') and state in ('ready','sending','held')"
         )[0]
         if pending:
-            lines.append(f"В доставке · {pending}")
+            lines.append(f"{fragment(self.s, 'В доставке · ')}{pending}")
         for row in s.sql(
             """select h,count(*) from jobs where state in ('running','stopping') group by h"""
         ):
-            lines.append(row[0] + " · активных ходов " + str(row[1]))
+            lines.append(row[0] + fragment(self.s, " · активных ходов ") + str(row[1]))
         for row in s.sql("select * from questions where state='parked'"):
             if self.allowed(row["sid"]) and row["job"] in self.live:
-                keys.append(("Открыть вопрос " + badge(s,row["sid"]),"parked",row["id"]))
+                keys.append(
+                    (
+                        fragment(self.s, "Открыть вопрос ") + badge(s, row["sid"]),
+                        "parked",
+                        row["id"],
+                    )
+                )
         for row in s.sql("select * from questions where state='waiting'"):
             if s.get("undelivered:" + row["id"]) and self.allowed(row["sid"]):
                 keys.append(
-                    ("Повторить вопрос " + badge(s, row["sid"]), "retry_question", row["id"])
+                    (
+                        fragment(self.s, "Повторить вопрос ") + badge(s, row["sid"]),
+                        "retry_question",
+                        row["id"],
+                    )
                 )
         for row in self.missed_results():
             route = json.loads(row["route"])
             if self.allowed(route["sid"]):
                 lines.append(
                     badge(s, route["sid"])
-                    + " · нет подтверждения доставки · "
+                    + fragment(self.s, " · нет подтверждения доставки · ")
                     + safe(row["title"])[:44]
                 )
                 keys.append(
                     [
-                        ("Повторить №" + str(row["id"]), "repeat_result", row["id"]),
+                        (
+                            fragment(self.s, "Повторить №") + str(row["id"]),
+                            "repeat_result",
+                            row["id"],
+                        ),
                         ("Уже получил", "received", row["id"]),
                     ]
                 )
@@ -454,15 +501,17 @@ class Interface(WorkQueue):
             "select id,sid from jobs where state='done' and exists(select 1 from kv where k='recovered:'||jobs.id and v!='null')"
         ):
             if self.allowed(r["sid"]):
-                keys.append(("Результат " + badge(s, r["sid"]), "oc_result", r["id"]))
+                keys.append(
+                    (fragment(self.s, "Результат ") + badge(s, r["sid"]), "oc_result", r["id"])
+                )
         for h in props.H:
             sid = s.get("selected:" + h)
             if sid and self.allowed(sid) and not channels.get(s, sid):
-                keys.append(("Проверить продолжение · " + h, "legacy", h, sid))
+                keys.append((fragment(self.s, "Проверить продолжение · ") + h, "legacy", h, sid))
         n = (
             sum(1 for _ in self.pending_decisions())
             + s.one("select count(*) from inbox where state='old'")[0]
         )
         if n:
-            keys.append(("📨 Требуется решение · " + str(n), "recover_ui"))
+            keys.append((fragment(self.s, "📨 Требуется решение · ") + str(n), "recover_ui"))
         return self.say("\n".join(lines), keys + [[("Обновить", "diagnose"), CLOSE]], menu=True)

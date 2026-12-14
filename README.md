@@ -49,10 +49,9 @@ Install [uv](https://docs.astral.sh/uv/) for your account. From a clean checkout
 ```sh
 uv venv --python 3.13
 uv pip install -r requirements.txt
-uv run --no-project --active python -m unittest discover
 ```
 
-Use the launcher above or run `.venv/bin/python cli.py start` on Linux and `.venv\Scripts\python.exe cli.py start` on Windows. The source launcher uses the local environment. Build packages with `build_release.py` from that environment. See [the build guide](NOTICES.md).
+Use the launcher above or run `.venv/bin/python cli.py start` on Linux and `.venv\Scripts\python.exe cli.py start` on Windows. From the same interpreter run `-m unittest discover` for tests or `build_release.py` for packaging. See [the build guide](NOTICES.md).
 
 ## Compatibility and license
 

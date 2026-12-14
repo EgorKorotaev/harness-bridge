@@ -1,3 +1,4 @@
+from i18n import fragment
 from datetime import datetime, timezone, timedelta
 from html import escape, unescape
 from bisect import bisect_right
@@ -32,6 +33,7 @@ def header(ses, m):
     last = usage.get("last") or {}
     used = last.get("totalTokens", window.get("measured"))
     import drivers
+
     name = drivers.title(ses["h"])
     base = Path(ses["path"]).name if "path" in ses.keys() else ses["title"]
     title = escape(safe(f"{name} · {base[:72]}"))
@@ -43,29 +45,48 @@ def header(ses, m):
         color = "🔴" if pct >= 90 else "🟡" if pct >= 75 else "🟢"
         short = f"{used / 1000:.1f}".removesuffix(".0") + "k" if used >= 1000 else str(used)
         lines[1] += f"  {color} {short} · {pct:.0f}%"
-        details.append(f"Контекст · {used:,} из {limit:,}".replace(",", " "))
-        details.append(f"Свободно · {max(0, limit - used):,}".replace(",", " "))
+        details.append(
+            f"{fragment(m.get('lang', 'ru'), 'Контекст · ')}{used:,}{fragment(m.get('lang', 'ru'), ' из ')}{limit:,}".replace(
+                ",", " "
+            )
+        )
+        details.append(
+            f"{fragment(m.get('lang', 'ru'), 'Свободно · ')}{max(0, limit - used):,}".replace(
+                ",", " "
+            )
+        )
         if window.get("compactionTrigger"):
             details.append(
-                f"До сжатия · {max(0, window['compactionTrigger'] - used):,}".replace(",", " ")
+                f"{fragment(m.get('lang', 'ru'), 'До сжатия · ')}{max(0, window['compactionTrigger'] - used):,}".replace(
+                    ",", " "
+                )
             )
     for k in ("primary", "secondary"):
         w = (m.get("limits") or {}).get(k)
         if w and w.get("usedPercent") is not None:
             minutes = w.get("windowDurationMins")
             period = (
-                f"{minutes // 60} ч"
+                f"{minutes // 60}{fragment(m.get('lang', 'ru'), ' ч')}"
                 if minutes and minutes % 60 == 0
-                else f"{minutes} мин"
+                else f"{minutes}{fragment(m.get('lang', 'ru'), ' мин')}"
                 if minutes
-                else "Квота"
+                else fragment(m.get("lang", "ru"), "Квота")
             )
-            details.append(f"{period} · осталось {100 - w['usedPercent']:g}%")
+            details.append(
+                f"{period}{fragment(m.get('lang', 'ru'), ' · осталось ')}{100 - w['usedPercent']:g}%"
+            )
     for key, label in (("inputTokens", "Вход"), ("outputTokens", "Выход")):
         if key in last:
-            details.append(f"{label} · {last[key]}")
+            shown = (
+                "Output"
+                if m.get("lang") == "en" and key == "outputTokens"
+                else fragment(m.get("lang", "ru"), label)
+            )
+            details.append(f"{shown} · {last[key]}")
     if m.get("duration") is not None:
-        details.append(f"Время · {m['duration']} с")
+        details.append(
+            f"{fragment(m.get('lang', 'ru'), 'Время · ')}{m['duration']}{fragment(m.get('lang', 'ru'), ' с')}"
+        )
     if details:
         lines.append("<blockquote expandable>" + escape("\n".join(details)) + "</blockquote>")
     return "\n".join(lines)

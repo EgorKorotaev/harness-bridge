@@ -146,7 +146,7 @@ class Chat(Case):
         self.assertEqual(describe("codex", dict(r, name="Точное имя"))[4], "Точное имя")
         self.assertNotIn("123456789", describe("codex", dict(r, preview=""))[4])
         register(self.s, (r["id"], "codex", str(ROOT), "model", "123456789", 1))
-        register(self.s,describe("codex",dict(r,name="Имя из клиента")))
+        register(self.s, describe("codex", dict(r, name="Имя из клиента")))
         self.assertEqual(self.app.session(r["id"])["title"], "Имя из клиента")
 
     def test_provider_warmup(self):
@@ -217,8 +217,8 @@ class Chat(Case):
         self.s.sql("update sessions set preview='old' where sid='test-id'")
         with patch("catalog.latest_message", side_effect=OSError) as read:
             preview = self.app.context(ses)
-            self.assertIn("История недоступна",preview)
-            self.assertNotIn("old",preview)
+            self.assertIn("История недоступна", preview)
+            self.assertNotIn("old", preview)
             self.s.put("private:test-id", True)
             self.assertFalse(self.app.context(ses))
             read.assert_called_once()

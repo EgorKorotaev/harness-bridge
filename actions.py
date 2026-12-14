@@ -1,5 +1,7 @@
 """Session-bound action cards. Callback data in Telegram is always an opaque key."""
 
+from i18n import fragment
+
 import json
 import queue
 import subprocess
@@ -34,8 +36,9 @@ def receipt(app, job, kind, data):
             + Path(row[2]).name
             + "\n"
             + safe(row[4])
-            + "\nОтветь на это сообщение для работы в новой ветке.",
+            + fragment(app.s, "\nОтветь на это сообщение для работы в новой ветке."),
             route={"sid": row[0]},
+            localize=False,
         )
     else:
         if (
@@ -53,8 +56,9 @@ def receipt(app, job, kind, data):
         app.react(job["mid"], "👌")
         if not data["watch"]:
             app.say(
-                "OpenCode принял /" + data["name"] + " " + data["arg"],
+                fragment(app.s, "OpenCode принял /") + data["name"] + " " + data["arg"],
                 route={"sid": sid, "job": j, "ui": "native:" + sid},
+                localize=False,
             )
     if s.get("paused_queue:" + sid):
         return
@@ -158,8 +162,8 @@ def show(app, mid, sid, name, arg, point, offset=0):
     if not usable(app, sid):
         return app.say("Диалог недоступен.", menu=True)
     ses = app.session(sid)
-    if ses["h"] not in ("codex","opencode") or app.s.get("external_id:"+sid):
-        return app.say("Действие недоступно для выбранного клиента.",menu=True)
+    if ses["h"] not in ("codex", "opencode") or app.s.get("external_id:" + sid):
+        return app.say("Действие недоступно для выбранного клиента.", menu=True)
     from dialog_state import badge
 
     head = badge(app.s, sid) + " " + label(ses)
@@ -180,7 +184,7 @@ def show(app, mid, sid, name, arg, point, offset=0):
             if is_oc:
                 keys.append(select("Команды OpenCode", "_extras"))
             return app.say(
-                head + "\n⚡ Действия · /review в тестировании",
+                head + fragment(app.s, "\n⚡ Действия · /review в тестировании"),
                 keys + [close],
                 menu=True,
             )
@@ -216,7 +220,8 @@ def show(app, mid, sid, name, arg, point, offset=0):
                 if state == "Нет цели"
                 else ("pause" if state.startswith("active ·") else "resume", "clear")
             )
-        if not is_oc and state.startswith("complete ·"):controls=("clear",)
+        if not is_oc and state.startswith("complete ·"):
+            controls = ("clear",)
         keys = [select("/goal " + op, name, op) for op in controls]
         return app.say(head + "\n🎯 " + desc, keys + [back, close], menu=True)
     if name in ("settings", "plan") and not arg:
@@ -225,7 +230,10 @@ def show(app, mid, sid, name, arg, point, offset=0):
         else:
             current = app.s.get("collaboration:" + sid) or "default"
         return app.say(
-            head + "\nРежим · " + str(current) + "\nДля следующих запросов.",
+            head
+            + fragment(app.s, "\nРежим · ")
+            + str(current)
+            + fragment(app.s, "\nДля следующих запросов."),
             [
                 select("Plan", "plan", "plan"),
                 select(
@@ -316,7 +324,7 @@ def submit(app, mid, sid, action):
     )
     s.event("route", sid, way="action", job=job)
     if name == "goal" and ses["h"] == "opencode":
-        s.put("goal_view:" + sid, "запрос · " + safe(arg)[:70])
+        s.put("goal_view:" + sid, fragment(app.s, "запрос · ") + safe(arg)[:70])
     return app.finish_menu("Принято")
 
 

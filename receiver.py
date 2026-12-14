@@ -1,4 +1,5 @@
 """Single local receiver. Adapter processes can outlive it."""
+
 import json
 import threading
 import time
@@ -17,8 +18,9 @@ import worker
 
 def config(s):
     import os
-    if voice_python:=s.get("voice_python"):
-        os.environ["HARNESS_BRIDGE_VOICE"]=voice_python
+
+    if voice_python := s.get("voice_python"):
+        os.environ["HARNESS_BRIDGE_VOICE"] = voice_python
     file = s.folder / "settings.json"
     if not file.exists():
         return
@@ -27,37 +29,62 @@ def config(s):
         for key in ("idle", "offline"):
             value = options.get(key)
             if type(value) is int and value >= 60:
-                s.put(key,value)
+                s.put(key, value)
     except (ValueError, AttributeError, OSError):
-        s.event("bad_settings",source="bridge")
+        s.event("bad_settings", source="bridge")
 
 
 def pulse(app, net, ident):
     from cli import VERSION
+
     s = app.s
     state = "paused" if s.get("pause") else "online" if net.connected else "connecting"
-    s.put("runtime", dict(ident, at=s.now(), connection=state, active=len(app.live),version=VERSION))
-    (s.folder / "tray.txt").write_text(f"Harness Bridge · {state} · {len(app.live)}",encoding="utf-8")
-    if DATA==s.folder:
-        from i18n import current,label
-        menu=["Пауза / Продолжить","Отозвать права","Статистика","Журнал","Настройки","Открыть папку","Перезапуск моста","Выход"]
-        (s.folder/"tray-menu.txt").write_text("\n".join(label(v,current(s)) for v in menu),encoding="utf-8")
+    s.put(
+        "runtime", dict(ident, at=s.now(), connection=state, active=len(app.live), version=VERSION)
+    )
+    (s.folder / "tray.txt").write_text(
+        f"Harness Bridge · {state} · {len(app.live)}", encoding="utf-8"
+    )
+    if DATA == s.folder:
+        from i18n import current, label
+
+        menu = [
+            "Пауза / Продолжить",
+            "Отозвать права",
+            "Статистика",
+            "Журнал",
+            "Настройки",
+            "Открыть папку",
+            "Перезапуск моста",
+            "Выход",
+        ]
+        (s.folder / "tray-menu.txt").write_text(
+            "\n".join(label(v, current(s)) for v in menu), encoding="utf-8"
+        )
 
 
 def watch(net):
+    import reconcile
+
+    reconcile_thread = threading.Thread(target=reconcile.pending, args=(net.stop,), daemon=True)
+    reconcile_thread.start()
+    net.threads.append(reconcile_thread)
     import updates
-    update=threading.Thread(target=updates.monitor,args=(net.stop,),daemon=True)
+
+    update = threading.Thread(target=updates.monitor, args=(net.stop,), daemon=True)
     update.start()
     net.threads.append(update)
     from indexer import monitor
-    thread=threading.Thread(target=monitor,args=(net.stop,),daemon=True)
+
+    thread = threading.Thread(target=monitor, args=(net.stop,), daemon=True)
     thread.start()
     net.threads.append(thread)
     from codex_feed import run_codex
     from session_feed import run_oc
-    for name,run in (("codex", run_codex), ("opencode", run_oc)):
+
+    for name, run in (("codex", run_codex), ("opencode", run_oc)):
         if executable(name):
-            thread = threading.Thread(target=run,args=(net.stop,),daemon=True)
+            thread = threading.Thread(target=run, args=(net.stop,), daemon=True)
             thread.start()
             net.threads.append(thread)
 
@@ -65,19 +92,20 @@ def watch(net):
 def menu(net):
     s = Store(net.app.s.folder)
     from i18n import current
-    language=None
+
+    language = None
     try:
         while not net.stop.wait(0.3):
-            if not net.connected or current(s)==language:
+            if not net.connected or current(s) == language:
                 continue
             try:
-                lang=current(s)
-                extend_menu(net.bot,lang)
-                s.put("menu","ok")
-                language=lang
+                lang = current(s)
+                extend_menu(net.bot, lang)
+                s.put("menu", "ok")
+                language = lang
             except RuntimeError:
-                s.put("menu","conflict")
-                s.event("menu_conflict",source="bridge")
+                s.put("menu", "conflict")
+                s.event("menu_conflict", source="bridge")
                 return
             except Offline:
                 net.stop.wait(15)
@@ -88,44 +116,45 @@ def menu(net):
 def serve(s, bot, monitor=True):
     if not bot.owner or bot.owner != s.get("owner"):
         raise PairingError("different_bot")
-    app = App(s,bot.owner)
+    app = App(s, bot.owner)
     app.detached = True
-    s.atomic(worker.resume,app)
-    s.atomic(bootstrap,s)
+    s.atomic(worker.resume, app)
+    s.atomic(bootstrap, s)
     worker.drain(app)
-    for key in ("last_fault","control","explicit_exit"):
-        s.put(key,None)
+    for key in ("last_fault", "control", "explicit_exit"):
+        s.put(key, None)
     config(s)
-    net = Transport(app,bot)
+    net = Transport(app, bot)
     ident = identity()
     net.start()
-    background = threading.Thread(target=menu,args=(net,),daemon=True)
+    background = threading.Thread(target=menu, args=(net,), daemon=True)
     background.start()
     net.threads.append(background)
     if monitor:
         watch(net)
-    pulse(app,net,ident)
+    pulse(app, net, ident)
     refresh = 0
     try:
         while not net.stop.is_set():
             try:
                 command = s.get("control")
-                if command=="upgrade":
+                if command == "upgrade":
                     import updates
+
                     if not updates.busy(s):
                         break
-                    s.put("release_offer",dict(s.get("release_offer"),state="staged"))
+                    s.put("release_offer", dict(s.get("release_offer"), state="staged"))
                 if command == "exit":
-                    s.put("explicit_exit",s.now())
+                    s.put("explicit_exit", s.now())
                     break
                 if command:
-                    s.put("control",None)
+                    s.put("control", None)
                     if command == "pause":
                         app.pause(not s.get("pause"))
                     elif command == "revoke":
                         app.revoke()
                 if time.monotonic() >= refresh:
-                    pulse(app,net,ident)
+                    pulse(app, net, ident)
                     if net.connected and not s.get("pause"):
                         s.atomic(app.delivery_alerts)
                     config(s)
@@ -133,32 +162,33 @@ def serve(s, bot, monitor=True):
                     refresh = time.monotonic() + 2
                 app.pump()
             except Exception as exc:
-                s.event("loop_error",source="bridge",error=type(exc).__name__)
+                s.event("loop_error", source="bridge", error=type(exc).__name__)
                 net.stop.wait(0.7)
             net.stop.wait(0.12)
     finally:
         net.stop.set()
-        if getattr(net,"fault",None):
-            s.put("last_fault",net.fault)
+        if getattr(net, "fault", None):
+            s.put("last_fault", net.fault)
         if s.get("explicit_exit"):
             from handoff import freeze
+
             freeze(app)
         deadline = time.monotonic() + 12
         for t in net.threads:
-            t.join(max(0,deadline-time.monotonic()))
-        s.put("runtime",None)
-        s.put("control",None)
-        s.event("exit",source="bridge")
+            t.join(max(0, deadline - time.monotonic()))
+        s.put("runtime", None)
+        s.put("control", None)
+        s.event("exit", source="bridge")
 
 
 def main():
     with singleton():
         s = Store()
         try:
-            serve(s,Bot(load_secret(),s.get("owner")))
+            serve(s, Bot(load_secret(), s.get("owner")))
         except Exception as exc:
-            s.put("last_fault",str(exc) if isinstance(exc,PairingError) else type(exc).__name__)
-            s.put("runtime",None)
+            s.put("last_fault", str(exc) if isinstance(exc, PairingError) else type(exc).__name__)
+            s.put("runtime", None)
             return 2
         finally:
             s.db.close()

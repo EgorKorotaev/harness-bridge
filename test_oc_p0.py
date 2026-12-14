@@ -1,4 +1,3 @@
-import io
 import queue
 import time
 from unittest.mock import Mock, patch
@@ -74,6 +73,7 @@ class Pages(Case):
             with self.assertRaises(Offline):
                 History(USER["id"]).poll(Mock(return_value=page), "", Mock())
 
+
 class Bridge(Case):
     def setUp(self):
         super().setUp()
@@ -136,8 +136,8 @@ class Bridge(Case):
             self.wait()
         self.assertEqual(self.posts, [])
         self.assertEqual(self.app.job("j")["state"], "done")
-        self.assertIs(self.s.get("recovered:j"),True)
-        with patch("adapters.oc", self.api), patch("clients.oc",self.api):
+        self.assertIs(self.s.get("recovered:j"), True)
+        with patch("adapters.oc", self.api), patch("clients.oc", self.api):
             self.app.more("oc_result", "j")
         self.assertFalse(self.s.get("recovered:j"))
 

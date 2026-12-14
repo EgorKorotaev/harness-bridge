@@ -22,36 +22,44 @@ def uid():
 
 
 def compact_update(update):
-    data=json.loads(json.dumps(update))
-    callback=data.get("callback_query")
-    msg=(callback or data).get("message",{})
+    data = json.loads(json.dumps(update))
+    callback = data.get("callback_query")
+    msg = (callback or data).get("message", {})
     if callback:
-        for key in ("text","caption","reply_markup","entities","caption_entities"):
-            msg.pop(key,None)
-    msg.pop("quote",None)
+        for key in ("text", "caption", "reply_markup", "entities", "caption_entities"):
+            msg.pop(key, None)
+    msg.pop("quote", None)
     if "reply_to_message" in msg:
-        msg["reply_to_message"]={k:v for k,v in msg["reply_to_message"].items()
-            if k in ("message_id","from","chat","forward_origin","is_automatic_forward","via_bot")}
+        msg["reply_to_message"] = {
+            k: v
+            for k, v in msg["reply_to_message"].items()
+            if k
+            in ("message_id", "from", "chat", "forward_origin", "is_automatic_forward", "via_bot")
+        }
     return data
 
 
 def inbox_metadata(raw):
     """Keep provenance for Reply and cleanup, including only a known command name."""
-    data=json.loads(raw)
-    m=data.get("message",{})
-    info={k:m[k] for k in ("message_id","date","media_group_id") if k in m}
-    for who in ("from","chat"):
-        info[who]={k:v for k,v in m.get(who,{}).items() if k in ("id","type","is_bot")}
+    data = json.loads(raw)
+    m = data.get("message", {})
+    info = {k: m[k] for k in ("message_id", "date", "media_group_id") if k in m}
+    for who in ("from", "chat"):
+        info[who] = {k: v for k, v in m.get(who, {}).items() if k in ("id", "type", "is_bot")}
     if "reply_to_message" in m:
-        info["reply_to_message"]={"message_id":m["reply_to_message"].get("message_id")}
+        info["reply_to_message"] = {"message_id": m["reply_to_message"].get("message_id")}
     if m.get("external_reply"):
-        info["external_reply"]=True
-    text=m.get("text","").strip()
+        info["external_reply"] = True
+    text = m.get("text", "").strip()
     if text.startswith("/"):
-        cmd=text.split(maxsplit=1)[0].split("@")[0].lower()
-        info["text"]=cmd if cmd in ("/goal","/review","/compact","/plan","/fork") or text in (
-            "/chats","/more","/actions","/settings") else "/"
-    return json.dumps({"update_id":data.get("update_id"),"message":info})
+        cmd = text.split(maxsplit=1)[0].split("@")[0].lower()
+        info["text"] = (
+            cmd
+            if cmd in ("/goal", "/review", "/compact", "/plan", "/fork")
+            or text in ("/chats", "/more", "/actions", "/settings")
+            else "/"
+        )
+    return json.dumps({"update_id": data.get("update_id"), "message": info})
 
 
 class Store:
@@ -61,7 +69,7 @@ class Store:
         self.now = clock
         self.db = sqlite3.connect(folder / "bridge.sqlite", isolation_level=None, timeout=10)
         self.db.row_factory = sqlite3.Row
-        self.db.create_function("bridge_metadata",1,inbox_metadata)
+        self.db.create_function("bridge_metadata", 1, inbox_metadata)
         if self.one("pragma user_version")[0] > 1:
             raise RuntimeError("New schema")
         self.db.executescript("""
@@ -97,6 +105,9 @@ class Store:
         create trigger if not exists discard_inbox after update of state on inbox
           when new.state in ('done','ignored','album') begin
           update inbox set body=bridge_metadata(body) where id=new.id; end;
+        create trigger if not exists discard_job after update of state on jobs
+          when new.state in ('done','cancelled','stopped','failed','steered') and json_valid(new.body)
+          begin update jobs set body=json_remove(body,'$.text','$.files','$.native.arg') where id=new.id; end;
         pragma user_version=1;
         commit;
         """)
@@ -134,7 +145,11 @@ class Store:
             self.sql("rollback")
             raise
         if fn == self.receipt and args[0]["method"] in (
-                "sendMessage","sendVoice","editMessageText","sendDocument"):
+            "sendMessage",
+            "sendVoice",
+            "editMessageText",
+            "sendDocument",
+        ):
             self.checkpoint()
         return result
 
@@ -205,6 +220,8 @@ class Store:
             "select 1 from jobs where state in ('running','stopping','ready','preparing','replacement','steering')"
         )
         self.sql("update jobs set state='interrupted' where state in ('running','stopping')")
+        self.sql("""update jobs set state='unknown' where state='interrupted' and h='codex'
+          and exists(select 1 from kv where k='submission:'||jobs.id)""")
         self.sql(
             "update jobs set state='held' where state in ('ready','preparing','replacement') or (state='queued' and not exists(select 1 from kv where k='paused_queue:'||jobs.sid and v='true'))"
         )
@@ -247,10 +264,11 @@ class Store:
 
     def expire_controls(self):
         self.put("model_picker", None)
-        self.sql("""delete from buttons where expires<=?
+        self.sql(
+            """delete from buttons where expires<=?
             or coalesce(json_extract(action,'$[0]'),'') not in ('choice','draft_restore','download','install_release')""",
-            self.now())
-
+            self.now(),
+        )
 
     def accept(self, owner, updates, initial=False):
         for u in updates:
@@ -265,7 +283,8 @@ class Store:
             ):
                 continue
             from i18n import observe
-            observe(self,(cb or msg)["from"])
+
+            observe(self, (cb or msg)["from"])
             self.sql(
                 "insert or ignore into inbox values(?,?,?,?)",
                 i,
@@ -275,7 +294,7 @@ class Store:
             )
 
     def send(self, method, route=None, **body):
-        if getattr(self,"silent",False):
+        if getattr(self, "silent", False):
             return None
         if method in ("sendVoice", "sendMessage", "sendDocument") and route:
             if route.get("backfill"):
@@ -340,7 +359,8 @@ class Store:
         route = json.loads(row["route"])
         if route and route.get("pin"):
             import goal_cards
-            goal_cards.receipt(self,row["method"],route,result)
+
+            goal_cards.receipt(self, row["method"], route, result)
         if row["method"] == "deleteMessage" and result is True:
             self.sql("delete from buttons where mid=?", json.loads(row["body"])["message_id"])
         if (
@@ -350,9 +370,9 @@ class Store:
         ):
             mid = result["message_id"]
             if route.get("release"):
-                offer=self.get("release_offer") or {}
-                if offer.get("token")==route["release"]:
-                    self.put("release_offer",dict(offer,mid=mid))
+                offer = self.get("release_offer") or {}
+                if offer.get("token") == route["release"]:
+                    self.put("release_offer", dict(offer, mid=mid))
             if route.get("preview") or row["method"] == "editMessageText":
                 self.put("preview:" + str(mid), route.get("sid") if route.get("preview") else None)
             if route.get("cover"):
@@ -360,7 +380,12 @@ class Store:
                 self.put("cover_batch:" + str(mid), route["cover"])
             if row["method"] == "sendDocument" and route.get("sid") and route.get("result"):
                 self.put("document:" + str(mid), route["sid"])
-            if route.get("input_model") or route.get("edit_job") or "search_input" in route or route.get("folder"):
+            if (
+                route.get("input_model")
+                or route.get("edit_job")
+                or "search_input" in route
+                or route.get("folder")
+            ):
                 self.put(
                     "ui_input:" + str(mid),
                     dict(

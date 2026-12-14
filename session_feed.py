@@ -1,5 +1,7 @@
 """Reconcile session history after idle, transport loss and dropped SSE hints."""
 
+from i18n import fragment
+
 import queue
 import time
 from pathlib import Path
@@ -146,7 +148,7 @@ def process(app, ses, expected, rows, questions=(), quiet=False):
                     app,
                     sid,
                     mid,
-                    "Неполный ответ · " + finish + "\n" + text,
+                    fragment(app.s, "Неполный ответ · ") + finish + "\n" + text,
                     success=False,
                     quiet=quiet,
                 )
@@ -229,7 +231,8 @@ def run_oc(stop):
                     continue
                 try:
                     from drivers import external
-                    rows, questions = fetch(dict(ses,sid=external(s,sid)), state)
+
+                    rows, questions = fetch(dict(ses, sid=external(s, sid)), state)
                     if stop.is_set():
                         break
                     s.atomic(process, app, ses, state, rows, questions)

@@ -1,4 +1,5 @@
 """A manual launch always detaches from the caller's terminal."""
+
 import os
 from pathlib import Path
 import subprocess
@@ -33,8 +34,13 @@ def spawn(script, *args, folder=DATA):
     env = dict(os.environ, HARNESS_BRIDGE_HOME=str(folder), PYTHONUTF8="1")
     return subprocess.Popen(
         [sys.executable, "-E", "-s", "-B", "-X", "utf8", str(HERE / script), *args],
-        cwd=HERE, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        env=env, close_fds=True, **options,
+        cwd=HERE,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        env=env,
+        close_fds=True,
+        **options,
     )
 
 

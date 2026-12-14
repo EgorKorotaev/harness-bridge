@@ -94,7 +94,9 @@ class History:
                 if getattr(turn, "durable", False) is True and hasattr(turn, "transfer_lock"):
                     with turn.transfer_lock:
                         if turn.followups and turn.followups[0][1] == row["id"]:
-                            self.outcome = "succeeded" if self.answer and not self.failure else "failed"
+                            self.outcome = (
+                                "succeeded" if self.answer and not self.failure else "failed"
+                            )
                             break
                 raise Offline("В сессии другой запрос. Проверь выбранный ход.")
             self.anchor = row["id"]
