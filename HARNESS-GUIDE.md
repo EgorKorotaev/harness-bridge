@@ -20,6 +20,7 @@ Use a separate checkout with synthetic data. Start with [examples/echo.py](examp
 
 ```python
 from echo import Echo
+
 ADAPTERS["echo"] = Echo()
 ```
 
