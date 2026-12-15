@@ -4,6 +4,10 @@ from harness_bridge import retry_jobs
 from harness_bridge.engine import Engine
 from harness_bridge.routing import forwarded, attachments
 from harness_bridge.catalog import safe
+from harness_bridge.store import WriteBusy
+
+
+WAIT_FOR_CARD = object()
 
 
 class Recovery(Engine):
@@ -65,7 +69,21 @@ class Recovery(Engine):
                     quiet=True,
                 )
             return
+        c = u.get("callback_query")
+        if c and s.now() - row["at"] < 6 and self.awaiting_card(c):
+            # Telegram may display a new keyboard before we commit its message ID.
+            # Keep the original input in order and recheck all permissions on receipt.
+            return WAIT_FOR_CARD
         return self.consume(row)
+
+    def awaiting_card(self, callback):
+        return self.s.one(
+            """select 1 from buttons b join outbox o on json_extract(o.route,'$.group')=b.groupid
+               where b.id=? and b.owner=? and b.mid is null and b.expires>?
+                 and o.state='sending' and (o.method='sendMessage' or
+                     (o.method='editMessageText' and json_extract(o.body,'$.message_id')=?))""",
+            callback.get("data"), self.owner, self.s.now(), callback["message"]["message_id"],
+        )
 
     def pending_decisions(self):
         from harness_bridge.catalog import visible
@@ -191,7 +209,11 @@ class Recovery(Engine):
             )
         ):
             try:
-                s.atomic(self.process, row)
+                if s.atomic(self.process, row) is WAIT_FOR_CARD:
+                    break
+            except WriteBusy:
+                # The action did not run. Leave this update for the next cycle.
+                return
             except Exception as e:
                 s.sql("update inbox set state='failed' where id=?", row["id"])
                 s.event("input_failed", source="bridge", error=type(e).__name__)

@@ -38,9 +38,17 @@ def pulse(app, net, ident):
     from harness_bridge.cli import VERSION
 
     s = app.s
-    state = "paused" if s.get("pause") else "online" if net.connected else "connecting"
+    from harness_bridge.senders import degraded
+
+    senders = net.health(s)
+    state = (
+        "paused" if s.get("pause") else
+        "connecting" if not net.connected else
+        "degraded" if degraded(senders) else "online"
+    )
     s.put(
-        "runtime", dict(ident, at=s.now(), connection=state, active=len(app.live), version=VERSION)
+        "runtime", dict(ident, at=s.now(), connection=state, active=len(app.live), version=VERSION,
+                        senders=senders)
     )
     (s.folder / "tray.txt").write_text(
         f"Harness Bridge · {state} · {len(app.live)}", encoding="utf-8"
@@ -164,7 +172,7 @@ def serve(s, bot, monitor=True):
                     refresh = time.monotonic() + 2
                 app.pump()
             except Exception as exc:
-                s.event("loop_error", source="bridge", error=type(exc).__name__)
+                s.loop_error(exc)
                 net.stop.wait(0.7)
             net.stop.wait(0.12)
     finally:

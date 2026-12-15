@@ -242,6 +242,7 @@ def already_running(s):
         "· Telegram",
         {
             "online": local("на связи", "online"),
+            "degraded": local("задержка отправки", "delivery delayed"),
             "connecting": local("подключение", "connecting"),
             "paused": local("на паузе", "paused"),
         }.get(runtime.get("connection"), "…"),

@@ -431,6 +431,10 @@ class Interface(WorkQueue):
                 else "резервный опрос"
             ),
         ]
+        from harness_bridge.i18n import current
+        from harness_bridge.senders import warnings
+
+        lines.extend(warnings(rt.get("senders", {}), current(s) == "en"))
         keys = []
         from harness_bridge.system_paths import executable
 

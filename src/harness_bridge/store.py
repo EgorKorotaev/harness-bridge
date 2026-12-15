@@ -62,6 +62,10 @@ def inbox_metadata(raw):
     return json.dumps({"update_id": data.get("update_id"), "message": info})
 
 
+class WriteBusy(sqlite3.OperationalError):
+    """The write lock was unavailable before the transaction body ran."""
+
+
 class Store:
     def __init__(self, folder=DATA, clock=time.time):
         private_directory(folder)
@@ -86,6 +90,7 @@ class Store:
         create unique index if not exists active on jobs(sid) where state in ('running','stopping');
         create table if not exists outbox(id integer primary key,at,state,method,body,route);
         create index if not exists outbox_ready on outbox(method,id) where state='ready';
+        create index if not exists outbox_pending on outbox(method,at) where state in ('ready','sending');
         create table if not exists events(id primary key,at,source,sid,kind,metrics);
         create index if not exists delivery_series on outbox(json_extract(route,'$.series'),id)
             where state in ('unknown','failed','sending','ready');
@@ -136,8 +141,20 @@ class Store:
             json.dumps(metrics),
         )
 
+    def loop_error(self, exc):
+        try:
+            self.event("loop_error", source="bridge", error=type(exc).__name__)
+        except sqlite3.OperationalError:
+            # Do not let a locked event log stop the receiver's recovery loop.
+            pass
+
     def atomic(self, fn, *args):
-        self.sql("begin immediate")
+        try:
+            self.sql("begin immediate")
+        except sqlite3.OperationalError as exc:
+            if getattr(exc, "sqlite_errorcode", 0) & 255 in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                raise WriteBusy("begin immediate") from exc
+            raise
         try:
             result = fn(*args)
             self.sql("commit")
@@ -339,6 +356,12 @@ class Store:
         ).lastrowid
 
     def claim(self, callbacks=None):
+        # Idle polling must not compete with incoming taps or receipt writes.
+        if callbacks is not None and not self.one(
+            "select 1 from outbox where state='ready' and (method='answerCallbackQuery')=? limit 1",
+            callbacks,
+        ):
+            return None
         return self.one(
             """update outbox set state='sending' where id=(
           select o.id from outbox o where o.state='ready'
