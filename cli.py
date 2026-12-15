@@ -1,7 +1,6 @@
 """User-level command line. No system configuration or autostart changes."""
 
 import argparse
-import locale
 import os
 import sys
 import time
@@ -9,15 +8,16 @@ import voice_install
 
 from background import HERE, alive, spawn, wait_for
 from clients import Offline
-from pairing import load_secret, pair, read_token, PairingError
+from pairing import interactive_terminal, load_secret, pair, read_token, PairingError
 from store import Store, singleton
+from startup import Trail, language, local, terminal_color
 from system_paths import DATA, WINDOWS
 
 VERSION = "0.1.0"
 WARNING = {
-    "ru": "Пока Harness Bridge работает, любой, у кого есть доступ к вашему аккаунту Telegram, "
-    "может давать агентам поручения в пределах выданных прав. Закрытие терминала оставляет мост "
-    "в фоне. Чтобы прекратить приём новых поручений, остановите мост на компьютере.",
+    "ru": "Пока Harness Bridge работает, любой с доступом к твоему Telegram "
+    "может давать агентам задачи в пределах выданных прав. "
+    "Закрытие окна оставит мост в фоне. Остановить его можно на ПК.",
     "en": "While Harness Bridge is running, anyone with access to your Telegram account can give "
     "your agents tasks within their granted permissions. Closing the terminal leaves the bridge "
     "running in the background. To stop accepting new tasks, stop the bridge on your computer.",
@@ -31,7 +31,7 @@ ERRORS = {
         "Windows cannot open your profile key. Run setup in your own Windows session.",
     ),
     "interactive_token_required": ("Открой терминал для привязки.", "Open a terminal to pair."),
-    "challenge_expired": ("Код истёк. Запусти привязку снова.", "Code expired. Restart pairing."),
+    "challenge_expired": ("Этот код больше не действует.", "This code is no longer valid."),
     "token_unavailable": (
         "Токен недоступен. Повтори привязку на ПК.",
         "Token unavailable. Pair again on the PC.",
@@ -41,17 +41,9 @@ ERRORS = {
         "Restrict the data directory to its owner.",
     ),
     "busy": ("Приёмник уже работает.", "Receiver already running."),
+    "check_bot": ("Проверь токен и webhook бота.", "Check the bot token and webhook."),
     "poller": ("Бот уже используется другим получателем.", "Another receiver is using this bot."),
 }
-
-
-def language():
-    value = os.getenv("HARNESS_BRIDGE_LANG") or locale.getlocale()[0] or ""
-    return "ru" if value.lower().startswith(("ru", "russian")) else "en"
-
-
-def local(ru, en):
-    return ru if language() == "ru" else en
 
 
 def clients():
@@ -110,117 +102,252 @@ def describe(s):
     return running
 
 
-def setup(s, replace=False):
-    if not replace and s.get("owner"):
-        try:
-            load_secret()
-            return
-        except PairingError:
-            print(local(*ERRORS["token_unavailable"]))
-    print(WARNING[language()])
-    print(
-        local(
-            "Создай бота в @BotFather. Для отмены нажми Ctrl+C.",
-            "Create a bot in @BotFather. Press Ctrl+C to cancel.",
-        )
-    )
-    with singleton():
-        while True:
-            try:
-                pair(s, read_token())
-                print(local("Подключено", "Linked"), "@" + s.get("bot_username"))
-                break
-            except (Offline, PairingError) as e:
-                explain(e)
-                if not sys.stdin.isatty() or str(e) in (
-                    "windows_user_key_unavailable",
-                    "different_bot",
-                ):
-                    raise SystemExit(2)
-                if input(local("Повторить? [д/Н] ", "Try again? [y/N] ")).lower() not in ("д", "y"):
-                    raise SystemExit(2)
-
-
-def explain(exc):
+def failure_message(exc):
     key = str(exc)
     if key.endswith("HTTP 409"):
         key = "poller"
     elif key.endswith(("HTTP 401", "HTTP 404")):
         key = "invalid_token"
-    print(
-        local(
-            *ERRORS.get(
-                key,
-                (
-                    "Не удалось подключиться. Проверь сеть и настройки.",
-                    "Unable to connect. Check network and configuration.",
-                ),
-            )
-        ),
-        file=sys.stderr,
+    return local(
+        *ERRORS.get(
+            key,
+            (
+                "Не удалось подключиться. Проверь сеть и настройки.",
+                "Unable to connect. Check network and configuration.",
+            ),
+        )
     )
 
 
-def configure_voice(s, choice, prompt=False):
-    found = voice_install.find(None if choice == "auto" else choice)
-    if found and choice != "off":
-        compatible = voice_install.inspect(found)
-        if not compatible:
-            print(
-                local("Проверь версию Agent Voice и модель.", "Check the Voice version and model.")
+def explain(exc):
+    print(failure_message(exc), file=sys.stderr)
+
+
+def ask(trail, ru, en):
+    if not interactive_terminal():
+        return False
+    return input(trail.prompt(local(ru + " [д/Н]", en + " [y/N]"))).strip().lower() in ("д", "y")
+
+
+def setup(s, trail, replace=False):
+    """The CLI owns prompts. Pairing reports steps only after Telegram accepts them."""
+    with singleton(s.folder):
+        trail.step(local("Подключи своего бота", "Connect your bot"))
+        trail.line(WARNING[language()])
+        trail.line()
+        if s.get("owner"):
+            trail.line(
+                local(
+                    "Вставь новый токен того же бота из @BotFather.",
+                    "Paste a new token from @BotFather for the same bot.",
+                )
             )
-            if not prompt:
-                return 2
-        if compatible and (
-            not prompt
-            or (
-                sys.stdin.isatty()
-                and input(
-                    local("Подключить Agent Voice? [д/Н] ", "Connect Agent Voice? [y/N] ")
-                ).lower()
-                in ("д", "y")
+        else:
+            trail.line(
+                local(
+                    "Создай бота в @BotFather и вставь сюда его токен.",
+                    "Create a bot in @BotFather and paste its token here.",
+                )
             )
-        ):
-            s.put("voice_python", str(found))
-            s.put("voice", "both")
-            return 0
-    elif choice != "off":
-        print(
+        trail.line(
             local(
+                "Символы скрыты. Enter — проверить, Ctrl+C — отменить.",
+                "Input is hidden. Enter to check, Ctrl+C to cancel.",
+            )
+        )
+        token = None
+        while True:
+            try:
+                if not token:
+                    token = read_token(trail.prompt(local("Токен бота", "Bot token")))
+                trail.line(local("Проверяю бота…", "Checking the bot…"))
+                pair(s, token, trail=trail)
+                action = (
+                    local("Токен обновлён", "Token updated")
+                    if replace
+                    else local("Аккаунт привязан", "Account linked")
+                )
+                trail.done(action + "  @" + s.get("bot_username"))
+                return
+            except (Offline, PairingError) as e:
+                trail.problem(failure_message(e))
+                if str(e) in (
+                    "windows_user_key_unavailable",
+                    "different_bot",
+                    "interactive_token_required",
+                ):
+                    raise SystemExit(2)
+                if str(e) == "challenge_expired":
+                    if not ask(trail, "Получить новый код?", "Get a new code?"):
+                        raise SystemExit(2)
+                    continue
+                token = None
+                if not ask(trail, "Ввести токен заново?", "Re-enter the token?"):
+                    raise SystemExit(2)
+
+
+def configure_voice(s, choice, trail=None):
+    found = voice_install.find(None if choice == "auto" else choice)
+    enabled = False
+    if choice != "off":
+        if not found:
+            note = local(
                 "Для голоса установи Agent Voice отдельно.",
                 "For speech install Agent Voice separately.",
-            ),
-            "https://github.com/EgorKorotaev/agent-voice",
+            )
+            note += " https://github.com/EgorKorotaev/agent-voice"
+        elif not voice_install.inspect(found):
+            note = local(
+                "Проверь версию Agent Voice и модель.", "Check the Voice version and model."
+            )
+        else:
+            note = None
+            enabled = True
+        if note:
+            if not trail:
+                print(note)
+                return 2
+            trail.line(note)
+        elif trail:
+            trail.step(local("Голосовые ответы", "Voice replies"))
+            trail.line(
+                local(
+                    "Enter — только текст. Голос можно включить позже.",
+                    "Enter for text only. You can enable speech later.",
+                )
+            )
+            enabled = ask(trail, "Подключить Agent Voice?", "Connect Agent Voice?")
+    s.put("voice_python", str(found) if enabled else "off")
+    s.put("voice", "both" if enabled else "text")
+    if trail:
+        trail.done(
+            local("Текст и голос", "Text and voice")
+            if enabled
+            else local("Только текст", "Text only")
         )
-        if not prompt:
-            return 2
-    s.put("voice_python", "off")
-    s.put("voice", "text")
     return 0
 
 
-def start(s, tray=False):
-    if describe(s):
-        return 0
-    if not any(clients().values()):
-        print(
+def already_running(s):
+    runtime = s.get("runtime")
+    if not alive(runtime):
+        return False
+    print(
+        "Harness Bridge",
+        VERSION,
+        "·",
+        local("уже работает", "already running"),
+        "· PID",
+        runtime["pid"],
+        "· Telegram",
+        {
+            "online": local("на связи", "online"),
+            "connecting": local("подключение", "connecting"),
+            "paused": local("на паузе", "paused"),
+        }.get(runtime.get("connection"), "…"),
+    )
+    return True
+
+
+def launch(s, tray, trail):
+    trail.step(local("Подключаюсь к Telegram…", "Connecting to Telegram…"))
+    child = spawn("receiver.py")
+
+    def ready():
+        if child.poll() is not None:
+            return True
+        state = s.get("runtime") or {}
+        return alive(state) and (
+            state.get("connection") == "paused"
+            or state.get("connection") == "online"
+            and s.get("menu") in ("ok", "conflict")
+        )
+
+    try:
+        wait_for(ready, 12)
+    except KeyboardInterrupt:
+        trail.line(
             local(
-                "Добавь клиент в PATH или задай путь через",
-                "Add a client to PATH or set its executable via",
-            ),
-            "HARNESS_BRIDGE_CODEX / HARNESS_BRIDGE_OPENCODE",
+                "Запуск уже начат. Проверь status перед повтором.",
+                "Startup has begun. Check status before retrying.",
+            )
         )
         return 2
-    if s.get("voice_python") is None:
-        configure_voice(s, "auto", prompt=True)
-    setup(s)
-    child = spawn("receiver.py")
-    wait_for(lambda: alive(s.get("runtime")) or child.poll() is not None, 18)
-    if not describe(s):
+    runtime = s.get("runtime")
+    if not alive(runtime):
+        if child.poll() is None:
+            trail.problem(
+                local(
+                    "Запуск ещё не подтверждён. Проверь status.",
+                    "Startup is still pending. Check status.",
+                )
+            )
+        else:
+            fault = s.get("last_fault")
+            trail.problem(
+                local(*ERRORS[fault])
+                if fault in ERRORS
+                else local(
+                    "Приёмник не запустился. Проверь status.",
+                    "Receiver failed to start. Check status.",
+                )
+            )
         return 2
     if tray and WINDOWS:
         launch_tray()
+    trail.result(runtime["connection"], s.get("menu"))
     return 0
+
+
+def start(s, tray=False, *, pair_only=False):
+    if already_running(s):
+        if pair_only:
+            raise PairingError("busy")
+        return 0
+    with terminal_color() as color:
+        trail = Trail(color)
+        trail.begin(VERSION)
+        known = bool(s.get("owner"))
+        linked = False
+        if known and not pair_only:
+            try:
+                load_secret(s.folder)
+                linked = True
+            except PairingError:
+                trail.problem(local(*ERRORS["token_unavailable"]))
+        paths = clients()
+        available = any(paths.values())
+        if not linked or not available:
+            trail.detected(paths, s.folder)
+            if pair_only or not available or s.get("voice_python"):
+                found = s.get("voice_python") or voice_install.find()
+                state = (
+                    local("выключен", "off")
+                    if found == "off"
+                    else found or local("не найден", "not found")
+                )
+                trail.line("Agent Voice  " + str(state), literal=True)
+        if not available and not pair_only:
+            trail.problem(
+                local(
+                    "Добавь клиент в PATH или укажи путь через",
+                    "Add a client to PATH or set its executable via",
+                )
+            )
+            trail.line("HARNESS_BRIDGE_CODEX / HARNESS_BRIDGE_OPENCODE")
+            return 2
+        if not linked and not interactive_terminal():
+            raise PairingError("interactive_token_required")
+        if s.get("voice_python") is None and not pair_only:
+            configure_voice(s, "auto", trail)
+        if not linked:
+            setup(s, trail, replace=known)
+        if pair_only:
+            trail.line(
+                local("Теперь запусти мост командой start.", "Run start to launch the bridge.")
+            )
+            return 0
+        return launch(s, tray, trail)
 
 
 def launch_tray():
@@ -274,9 +401,7 @@ def run(cmd, s, tray=False):
     elif cmd == "restart":
         return stop(s) or start(s)
     elif cmd == "pair":
-        if describe(s):
-            raise PairingError("busy")
-        setup(s, True)
+        return start(s, pair_only=True)
     elif cmd in ("revoke", "pause"):
         if not alive(s.get("runtime")):
             return 2
@@ -364,7 +489,7 @@ def main():
             s.db.close()
     except (PairingError, Offline) as exc:
         explain(exc)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, EOFError):
         print(local("Отменено.", "Cancelled."))
     except (OSError, RuntimeError) as exc:
         print(local("Ошибка запуска", "Startup error"), type(exc).__name__, file=sys.stderr)

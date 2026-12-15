@@ -126,6 +126,8 @@ def serve(s, bot, monitor=True):
     config(s)
     net = Transport(app, bot)
     ident = identity()
+    # A previous process may have left a successful menu check in this profile.
+    s.put("menu", "pending")
     net.start()
     background = threading.Thread(target=menu, args=(net,), daemon=True)
     background.start()

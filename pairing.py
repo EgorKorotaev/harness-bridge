@@ -8,13 +8,13 @@ import secrets
 import sys
 import tempfile
 import time
+import warnings
 from pathlib import Path
 
 from clients import Bot, DATA
-from system_paths import WINDOWS
+from system_paths import WINDOWS, PairingError, private_directory
 
-
-from system_paths import PairingError, private_directory
+CODE_MINUTES = 5
 
 
 def write_private(path, data):
@@ -66,10 +66,21 @@ def load_secret(folder=DATA):
         raise PairingError("token_unavailable") from None
 
 
-def read_token():
-    if not sys.stdin.isatty():
+def interactive_terminal():
+    return all(
+        stream is not None and stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr)
+    )
+
+
+def read_token(prompt="BotFather token: "):
+    if not interactive_terminal():
         raise PairingError("interactive_token_required")
-    token = getpass.getpass("BotFather token: ").strip()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        try:
+            token = getpass.getpass(prompt).strip()
+        except getpass.GetPassWarning:
+            raise PairingError("interactive_token_required") from None
     if not re.fullmatch(r"[1-9]\d{3,19}:[A-Za-z0-9_-]{20,128}", token):
         raise PairingError("invalid_token")
     return token
@@ -102,7 +113,7 @@ class Challenge:
     def __init__(self, bot, clock=time.monotonic):
         self.bot = bot
         self.clock = clock
-        self.expires = clock() + 300
+        self.expires = clock() + CODE_MINUTES * 60
         self.remaining = 5
         self.code = f"{secrets.randbelow(100_000_000):08}"
         self.confirm = "pair:" + secrets.token_hex(16)
@@ -137,9 +148,9 @@ class Challenge:
                 "sendMessage",
                 chat_id=ident,
                 text=(
-                    "Введи одноразовый код с компьютера."
+                    "Отправь сюда 8 цифр с экрана компьютера одним сообщением. Токен от @BotFather оставь на ПК."
                     if ru
-                    else "Enter the one-time code from your computer."
+                    else "Send the 8 digits on your computer screen here in one message. Keep the @BotFather token on your computer."
                 ),
             )
         elif re.fullmatch(r"[0-9]{8}", text):
@@ -170,7 +181,7 @@ class Challenge:
         return None
 
 
-def pair(s, token, display=print, factory=Bot):
+def pair(s, token, display=print, factory=Bot, *, trail=None):
     """Called under the receiver lock. No pairing input enters the bridge inbox."""
     bot = factory(token)
     me = identify(bot, s.get("bot_id"))
@@ -188,7 +199,10 @@ def pair(s, token, display=print, factory=Bot):
         backlog = bot.call("getUpdates", offset=offset, timeout=0)
         offset = max((u["update_id"] + 1 for u in backlog), default=offset)
     challenge = Challenge(bot)
-    display(f"https://t.me/{me['username']}\n{challenge.code}")
+    if trail is None:
+        display(f"https://t.me/{me['username']}\n{challenge.code}")
+    else:
+        trail.challenge(me["username"], challenge.code, CODE_MINUTES)
     while True:
         challenge.check()
         updates = bot.call(
@@ -196,7 +210,10 @@ def pair(s, token, display=print, factory=Bot):
         )
         for update in updates:
             offset = update["update_id"] + 1
+            waiting = challenge.card is None
             confirmed = challenge.accept(update)
+            if trail is not None and waiting and challenge.card is not None:
+                trail.accepted()
             if not confirmed:
                 continue
             owner, lang = confirmed
@@ -217,7 +234,11 @@ def pair(s, token, display=print, factory=Bot):
                     "editMessageText",
                     {"owner": owner},
                     message_id=challenge.card,
-                    text="Подключено · /menu" if lang == "ru" else "Connected · /menu",
+                    text=(
+                        "Аккаунт привязан. Отправь /new, чтобы начать диалог, или /menu для всех действий."
+                        if lang == "ru"
+                        else "Account linked. Send /new to start a conversation or /menu for all actions."
+                    ),
                 )
 
             s.atomic(commit)
