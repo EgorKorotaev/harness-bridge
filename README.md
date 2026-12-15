@@ -92,7 +92,9 @@ The source is licensed under [GPL-3.0-only](LICENSE). Personal and commercial us
 
 ## Acknowledgments
 
-Special thanks to [Alesha](https://alesha.pro/) ([@superalesha](https://x.com/superalesha)) and his «Голова» (*Golova*). They inspired me to build Harness Bridge so I could pick up conversations with the agents on my computer right from Telegram. 🦄
+Special thanks to [Alesha](https://alesha.pro/) and his «Голова» (*Golova*) for the inspiration. Harness Bridge exists thanks to them. 🦄
+
+[Alesha’s Telegram channel](https://t.me/fuckup_files)
 
 ## Feedback
 

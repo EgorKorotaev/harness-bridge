@@ -92,7 +92,9 @@ uv pip install -e .
 
 ## Благодарности
 
-Отдельное спасибо [Лёше](https://alesha.pro/) ([@superalesha](https://x.com/superalesha)) и его «Голове». Именно они вдохновили меня сделать Harness Bridge, чтобы прямо из Telegram продолжать разговор с агентами на моём компьютере. 🦄
+Отдельное спасибо [Лёше](https://alesha.pro/) и его «Голове» за вдохновение. Именно благодаря им появился Harness Bridge. 🦄
+
+[Telegram-канал Лёши](https://t.me/fuckup_files)
 
 ## Обратная связь
 
