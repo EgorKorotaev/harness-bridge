@@ -5,6 +5,7 @@ import threading
 from harness_bridge.adapters import Turn
 from harness_bridge import channels
 from harness_bridge import request_pins
+from harness_bridge import retry_jobs
 from harness_bridge import cards
 from harness_bridge.cleanup import close_permissions
 from harness_bridge.interactive import Interactive
@@ -147,6 +148,8 @@ class Engine(Interactive):
     def event(self, j, kind, d):
         s = self.s
         job = self.job(j)
+        if kind == "retry_read":
+            return retry_jobs.received(self, job, d)
         if not job or job["state"] not in ("running", "stopping"):
             return
         sid = job["sid"]
@@ -415,6 +418,10 @@ class Engine(Interactive):
         s = self.s
         j, sid, mid = job["id"], job["sid"], job["mid"]
         cards.end(s, j)
+        if error and job["h"] == "codex" and not job["turn"] and d.get("codex_turn"):
+            s.sql("update jobs set turn=? where id=?", d["codex_turn"], j)
+            job = self.job(j)
+        recover = retry_jobs.classify(s, job, d, error)
         worker = self.live.pop(j, None)
         status = d.get("status", "failed" if job["h"] == "opencode" else "unknown")
         success = status in ("completed", "succeeded")
@@ -456,10 +463,13 @@ class Engine(Interactive):
                     if json.loads(job["body"]).get("native")
                     else fragment(s, "До отправки в OpenCode · ")
                 ) + fragment(s, d.get("reason", status))
+        if recover:
+            state = "interrupted"
+            s.put("retry_id:" + j, retry_jobs.uid())
         s.sql(
             "update jobs set state=?,stage=? where id=?",
             state,
-            ("завершено" if success else status) if is_oc else job["stage"],
+            recover or (("завершено" if success else status) if is_oc else job["stage"]),
             j,
         )
         s.sql(
@@ -467,7 +477,9 @@ class Engine(Interactive):
             s.now(),
             sid,
         )
-        if s.get("quiet_job:" + j):
+        if recover:
+            retry_jobs.offer(self, j)
+        elif s.get("quiet_job:" + j):
             s.put("quiet_job:" + j, None)
         elif success and s.get("live_final:" + j):
             pass

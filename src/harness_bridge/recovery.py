@@ -1,5 +1,6 @@
 from harness_bridge.i18n import fragment
 import json
+from harness_bridge import retry_jobs
 from harness_bridge.engine import Engine
 from harness_bridge.routing import forwarded, attachments
 from harness_bridge.catalog import safe
@@ -102,11 +103,13 @@ class Recovery(Engine):
             state = "ожидает" if row["state"] == "held" else "прервано"
             if row["state"] == "unknown":
                 state = "связь потеряна"
+            ref = f" · №{row['mid']}" if retry_jobs.option(s, row) else ""
             lines.append(
-                f"{n}. {row['h']} · {fragment(s, state)}\n"
+                f"{n}. {row['h']}{ref} · {fragment(s, state)}\n"
                 + safe(json.loads(row["body"]).get("text") or "Вложение")[:100]
             )
             options = []
+            retry_jobs.add_options(s, row, options, n)
             if row["state"] == "unknown":
                 options.append(("🔍 " + fragment(s, "Проверить ") + str(n), "oc_check", row["id"]))
             if row["state"] == "held" and row["sid"]:
@@ -130,11 +133,15 @@ class Recovery(Engine):
 
     def more(self, op, *a):
         s = self.s
+        if op in ("retry_input", "fetch_output", "drop_retry"):
+            return retry_jobs.action(self, op, *a)
         if op == "dismiss":
             changed = s.sql(
                 "update jobs set state='cancelled' where id=? and state in ('held','interrupted')",
                 a[0],
             )
+            if changed.rowcount:
+                retry_jobs.clear(s, a[0])
             self.toast = "Запрос снят" if changed.rowcount else "Список изменился"
             return self.review(*a[1:])
         if op in ("review", "release", "discard"):

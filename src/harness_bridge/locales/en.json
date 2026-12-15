@@ -745,5 +745,15 @@
   "ui.stop_requested_459": "stop requested",
   "ui.stop_not_confirmed_460": "stop not confirmed",
   "ui.stopping_this_turn_revokes_elevated_access_stop_and_": "Stopping this turn revokes elevated access. Stop and clear Telegram history?",
-  "ui.stop_and_clear": "Stop and clear"
+  "ui.stop_and_clear": "Stop and clear",
+  "ui.resend_original": "📤 Resend request",
+  "ui.fetch_result": "📥 Fetch reply",
+  "ui.open_past": "📜 History",
+  "ui.input_lost_file": "Request not sent. Retry with the original attachment?",
+  "ui.input_lost": "Request not sent. Try again?",
+  "ui.fetch_after_outage": "Connection lost. Fetch the reply without running the task again.",
+  "ui.unknown_start": "Start not confirmed. Check the history before resending.",
+  "ui.fetch_unavailable": "The reply is not available yet. The request was not resent.",
+  "ui.paused_before_retry": "Resume the queue before retrying.",
+  "ui.fetch_pending": "Checking for a reply"
 }

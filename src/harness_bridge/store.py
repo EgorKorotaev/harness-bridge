@@ -221,6 +221,7 @@ class Store:
         )
         self.sql("update jobs set state='interrupted' where state in ('running','stopping')")
         self.sql("""update jobs set state='unknown' where state='interrupted' and h='codex'
+          and coalesce(stage,'')!='recover_output'
           and exists(select 1 from kv where k='submission:'||jobs.id)""")
         self.sql(
             "update jobs set state='held' where state in ('ready','preparing','replacement') or (state='queued' and not exists(select 1 from kv where k='paused_queue:'||jobs.sid and v='true'))"

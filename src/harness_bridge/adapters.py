@@ -53,6 +53,7 @@ class Turn:
                 "error",
                 reason=reason,
                 uncertain=bool(self.turn and self.session["h"] == "opencode"),
+                codex_turn=self.turn if self.session["h"] == "codex" else None,
             )
 
     def inputs(self, text, files):
