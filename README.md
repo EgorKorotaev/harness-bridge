@@ -43,6 +43,8 @@ The bot must be free of other receivers and webhooks. Existing conflicting menus
 
 ## First conversation
 
+**In development.** When Codex or OpenCode starts working on your message, the bot pins the original request. Reply to it to add context. Queued requests wait their turn. A question keeps the pin in place. The bot removes its pin after Telegram confirms the final reply, when the task stops or when you disconnect the session. Unpinning leaves the message in the chat. Active Codex goals have their own cards.
+
 - In Telegram open /new, select a client and check the folder, model and access. You can paste an absolute path in a reply to the folder picker. Confirm creation only after checking the displayed path. A draft can be reopened later. New conversations start with basic access.
 - Reply to the conversation card to start the first turn. Reply again to its result to keep working in the same session. A standalone message becomes a local note. Reply to a note with /chats to choose its recipient. Reply to the agent or your own request with /chats for conversation settings.
 - /chats lists conversations. From computer and /find use metadata. Open history to read messages directly from the selected client. The client must be available. Browsing alone keeps the existing delivery channel. Continue on computer disconnects Telegram delivery. Finish and clear removes known Telegram messages for that conversation where Telegram allows it.

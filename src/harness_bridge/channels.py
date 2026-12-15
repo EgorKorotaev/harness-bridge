@@ -29,9 +29,10 @@ def set_channel(s, sid, on, *, job=None, anchor=None, owner=None, origin="owner"
     s.event("channel", sid, enabled=on, origin=origin)
     if not on:
         from harness_bridge.cleanup import retire_card
-        from harness_bridge import goal_cards
+        from harness_bridge import goal_cards, request_pins
 
         goal_cards.retire(s, sid)
+        request_pins.disconnect(s, sid)
 
         for row in list(
             s.sql(

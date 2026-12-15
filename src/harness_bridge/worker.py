@@ -108,6 +108,9 @@ def application_event(app, row):
             rid = result_id(job["h"], job["sid"], data["mid"])
             s.event("offline_result", job["sid"], key="published:" + rid, job=j)
         elif offline and kind in ("end", "error"):
+            from harness_bridge import request_pins
+
+            request_pins.retire(s, j)
             app.live.pop(j, None)
             status = data.get("status", "unknown")
             state = (

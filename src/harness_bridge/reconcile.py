@@ -105,6 +105,9 @@ def check(s, job):
             ).rowcount:
                 s.put("input:" + job["sid"] + ":" + turn, job["id"])
                 s.sql("update transfers set status='confirmed' where job=?", job["id"])
+                from harness_bridge import request_pins
+
+                request_pins.settle(s, job["id"])
                 s.event("reconciled", job["sid"], job=job["id"], status=status)
 
         if s.db.in_transaction:

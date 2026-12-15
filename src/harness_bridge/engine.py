@@ -4,6 +4,7 @@ import queue
 import threading
 from harness_bridge.adapters import Turn
 from harness_bridge import channels
+from harness_bridge import request_pins
 from harness_bridge import cards
 from harness_bridge.cleanup import close_permissions
 from harness_bridge.interactive import Interactive
@@ -276,6 +277,7 @@ class Engine(Interactive):
                 and not (worker and worker.session.get("reconnect"))
             ):
                 channels.accepted(s, job, d["turn"], self.owner)
+                request_pins.start(s, job, self.owner)
             s.sql("update jobs set turn=? where id=?", d["turn"], j)
         elif kind == "ask":
             if job["state"] == "running":
@@ -479,6 +481,10 @@ class Engine(Interactive):
             )
         else:
             self.deliver(job, safe(text), metrics, success)
+        if status in ("interrupted", "cancelled", "aborted"):
+            request_pins.retire(s, j)
+        else:
+            request_pins.settle(s, j)
         if is_oc and not success:
             state = channels.get(s, sid)
             if state.get("job") == j:

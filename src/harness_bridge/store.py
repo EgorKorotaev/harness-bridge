@@ -233,6 +233,9 @@ class Store:
         self.put("prompted", False)
         self.sql("""update outbox set state='cancelled' where state in ('sending','ready','unknown')
                  and method in ('answerCallbackQuery','sendChatAction','setMessageReaction')""")
+        # A targeted unpin can safely be retried after a crash. Never replay a message send.
+        self.sql("""update outbox set state='ready' where state='sending'
+                  and method='unpinChatMessage' and json_extract(route,'$.request_unpin') is not null""")
         self.sql("update outbox set state='unknown' where state='sending'")
         self.sql("""update outbox set state='held' where state='ready' and json_extract(route,'$.series') in
             (select json_extract(route,'$.series') from outbox where state in ('unknown','failed'))""")
@@ -260,6 +263,9 @@ class Store:
                 )
         self.expire_controls()
         self.put("next", None)
+        from harness_bridge import request_pins
+
+        request_pins.recover(self)
         self.event("restart", source="bridge", kept=kept)
 
     def expire_controls(self):
@@ -281,6 +287,11 @@ class Store:
                 or msg["chat"].get("id") != owner
                 or (cb or msg).get("from", {}).get("id") != owner
             ):
+                continue
+            if not cb and (msg.get("pinned_message") or {}).get("message_id"):
+                from harness_bridge import request_pins
+
+                request_pins.manual(self, owner, msg["pinned_message"]["message_id"])
                 continue
             from harness_bridge.i18n import observe
 

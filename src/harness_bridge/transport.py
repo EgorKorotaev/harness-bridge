@@ -59,9 +59,13 @@ def transmit(s, bot, row):
     route = json.loads(row["route"]) or {}
     from harness_bridge.channels import valid
 
-    from harness_bridge import goal_cards
+    from harness_bridge import goal_cards, request_pins
 
-    if not valid(s, route, bot.owner) or not goal_cards.valid(s, route):
+    if (
+        not valid(s, route, bot.owner)
+        or not goal_cards.valid(s, route)
+        or not request_pins.valid(s, row, route, body)
+    ):
         raise StaleRoute()
     if route.get("owner", bot.owner) != bot.owner:
         raise ValueError("owner changed")

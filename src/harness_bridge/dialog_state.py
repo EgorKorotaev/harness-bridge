@@ -67,6 +67,10 @@ def touch(s, sid, work=True):
 
 def delivered(s, route):
     sid = route.get("sid")
+    if route.get("result") and route.get("job") and not route.get("snapshot"):
+        from harness_bridge import request_pins
+
+        request_pins.settle(s, route["job"])
     if not sid or not route.get("result") or route.get("snapshot") or route.get("artifact"):
         return
     if route.get("page_index", 0) + 1 < route.get("total", 1):
