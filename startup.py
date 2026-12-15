@@ -70,7 +70,7 @@ class Trail:
         for i, part in enumerate(lines or [""]):
             marker = self.paint(mark, style) if mark and i == 0 else self.paint(self.rule, "90")
             value = self.paint(part, style) if style else part
-            print(f"  {marker}  {value}".rstrip(), flush=True)
+            print(f"  {marker}  {value}" if value else f"  {marker}", flush=True)
 
     def begin(self, version):
         print(f"\n  {self.paint('Harness Bridge', '1;35')}  {version}", flush=True)

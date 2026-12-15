@@ -243,7 +243,7 @@ class Startup(Case):
 
     def test_narrow_paths_and_cancellation(self):
         os.environ["COLUMNS"] = "27"
-        path = "D:/sample/long path with  two spaces/another project/codex.exe"
+        path = "D:/sample/long path with  two spaces/another project/codex.exe "
         with patch("cli.clients", return_value={"codex": path}):
             self.token.side_effect = KeyboardInterrupt
             with self.assertRaises(KeyboardInterrupt):
