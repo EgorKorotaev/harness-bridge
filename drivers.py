@@ -175,6 +175,17 @@ def external(s, sid):
     return s.get("external_id:" + sid, sid)
 
 
+def _legacy_draft_id(sid):
+    # Original drafts used "new-" plus uid(), a 10-byte hex token.
+    return re.fullmatch("new-[0-9a-f]{20}", sid) is not None
+
+
+def is_draft(s, sid):
+    if not sid.startswith("new-") or s.one("select 1 from bindings where sid=?", sid):
+        return False
+    return bool(s.get("draft_sid:" + sid) or _legacy_draft_id(sid))
+
+
 def bind(s, h, remote):
     """Keep historical links for the first binding. Never reuse another adapter's ID."""
     from store import uid
@@ -185,13 +196,14 @@ def bind(s, h, remote):
     if existing:
         return existing[0]
     # A filtered session can reserve an ID before it has a sessions row.
-    other = s.one(
-        "select 1 from bindings where sid=? union all select 1 from sessions where sid=? and h<>?",
-        remote,
-        remote,
-        h,
-    )
-    if remote.startswith(("new-", "ref-")) or other:
+    taken = s.one("select 1 from bindings where sid=?", remote)
+    prior = s.one("select h from sessions where sid=?", remote)
+    # Preserve private flags, old Reply routes and grants on legacy imports.
+    legacy = prior and prior["h"] == h and not taken and not s.get("draft_sid:" + remote)
+    if legacy and _legacy_draft_id(remote):
+        # Indistinguishable from an old local draft. Do not expose a second copy.
+        raise Offline("Ambiguous legacy session ID")
+    if not legacy and (prior or taken or remote.startswith(("new-", "ref-"))):
         local = "ref-" + uid()
         s.put("external_id:" + local, remote)
     else:
@@ -206,7 +218,7 @@ def read(s, sid, offset=0, count=10):
     ses = s.one("select * from sessions where sid=?", sid)
     if not ses or not visible(s, sid, ses["path"]):
         raise PermissionError()
-    if sid.startswith("new-"):
+    if is_draft(s, sid):
         return []
 
     def visible_rows():

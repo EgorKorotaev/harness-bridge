@@ -16,7 +16,7 @@ from store import uid
 from voice import MODES, VOICES
 
 RIGHTS = {"base": "Базовый", "auto": "В пределах проекта", "full": "Полный"}
-from drivers import ADAPTERS
+from drivers import ADAPTERS, is_draft
 from i18n import current, label as translated, tr
 
 H = {k: v.title for k, v in ADAPTERS.items()}
@@ -27,11 +27,7 @@ CLOSE = ("Закрыть", "close")
 def defaults(s, h, row=None):
     if not row:
         row = next(
-            (
-                x
-                for x in recent(s)
-                if x["h"] == h and (x["touched"] or not x["sid"].startswith("new-"))
-            ),
+            (x for x in recent(s) if x["h"] == h and (x["touched"] or not is_draft(s, x["sid"]))),
             None,
         )
     path = Path(row["path"]) if row else documents() / "HarnessBridge"
@@ -342,7 +338,7 @@ def sheet(app, target, field="", page=0, query="", notice=""):
                 ]
             )
         else:
-            if not target.startswith("new-"):
+            if not is_draft(app.s, target):
                 keys.append(("Настройки · Plan", "native", None, target, "plan", "", None))
                 keys.append(
                     ("📡 Продолжить на ПК", "ui_end", target, "pc")

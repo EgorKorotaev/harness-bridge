@@ -16,7 +16,7 @@ class Turn:
     def __init__(self, session, events):
         self.session = dict(session)
         self.sid = session["sid"]
-        self.is_draft = self.sid.startswith("new-")
+        self.is_draft = self.session.get("is_draft", self.sid.startswith("new-"))
         self.events = events
         self.commands = queue.Queue()
         self.id = uid()

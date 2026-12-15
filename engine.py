@@ -30,8 +30,9 @@ class Engine(Interactive):
         from work_queue import close_queue
 
         close_queue(s, job["id"])
-        t = Turn(ses, self.events)
         import drivers
+
+        t = Turn(dict(ses, is_draft=drivers.is_draft(s, ses["sid"])), self.events)
 
         t.session["remote_id"] = drivers.external(s, t.sid)
         t.durable = True
@@ -93,6 +94,7 @@ class Engine(Interactive):
 
         sid = drivers.bind(s, h, sid)
         if old != sid:
+            s.sql("delete from kv where k=?", "draft_sid:" + old)
             for table in (
                 "sessions",
                 "jobs",

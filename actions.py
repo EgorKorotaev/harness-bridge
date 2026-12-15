@@ -9,7 +9,8 @@ from pathlib import Path
 
 import channels
 import native_actions as native
-from catalog import register, safe, visible
+from catalog import register_visible, safe, visible
+from drivers import is_draft
 from clients import Codex, Offline, oc
 from store import uid
 
@@ -22,16 +23,14 @@ def receipt(app, job, kind, data):
     s.event("end", sid, job=j, status="accepted")
     if kind == "forked":
         row = data["row"]
-        from drivers import bind
 
         source = app.session(sid)
         if not source or row[1] != source["h"] or source["path"] != row[2]:
             return app.say("Проверь новую ветку на ПК.")
-        local = bind(s, row[1], row[0])
-        if not visible(s, local, row[2]) or app.session(local):
+        local = register_visible(s, row, new_only=True)
+        if local is None:
             app.say("Проверь новую ветку на ПК.")
             return
-        register(s, row)
         from dialog_state import touch
 
         touch(s, local, False)
@@ -85,7 +84,7 @@ def label(ses):
 
 def usable(app, sid):
     row = app.session(sid)
-    return row and not sid.startswith("new-") and visible(app.s, sid, row["path"])
+    return row and not is_draft(app.s, sid) and visible(app.s, sid, row["path"])
 
 
 def goal_status(client, sid):

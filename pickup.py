@@ -101,8 +101,11 @@ def show_recent(app, mid):
     app.say("\n\n".join(lines), buttons + [("Закрыть", "close")], mid=mid, menu=True)
 
 
+SUPPORTED = frozenset({"codex", "opencode"})
+
+
 def snapshot(h, sid):
-    if h not in ("codex", "opencode"):
+    if h not in SUPPORTED:
         raise Offline("Действие недоступно для выбранного клиента.")
     if h == "opencode":
         base = "session/" + sid

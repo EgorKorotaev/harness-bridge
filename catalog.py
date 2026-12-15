@@ -6,6 +6,7 @@ import time
 from clients import ROOT, Codex, oc
 from routing import Router
 from store import uid
+from drivers import bind, is_draft
 from system_paths import path_key, unsafe_entry
 
 
@@ -210,13 +211,26 @@ def client_sessions(h):
 
 
 def register(s, row, *, draft=False):
-    import drivers
+    remote, h, *_ = row
+    if draft:
+        if not remote.startswith("new-") or s.one("select 1 from bindings where sid=?", remote):
+            raise ValueError("Invalid draft ID")
+        s.put("draft_sid:" + remote, True)
+    return _store_metadata(s, row, remote if draft else bind(s, h, remote))
 
-    remote, h, *info = row
-    if draft and not remote.startswith("new-"):
-        raise ValueError("Invalid draft ID")
-    sid = remote if draft else drivers.bind(s, h, remote)
-    row = (sid, h, *info)
+
+def register_visible(s, row, *, new_only=False):
+    remote, h, path, *_ = row
+    local = bind(s, h, remote)
+    if not visible(s, local, path):
+        return None
+    if new_only and s.one("select 1 from sessions where sid=?", local):
+        return None
+    return _store_metadata(s, row, local)
+
+
+def _store_metadata(s, row, sid):
+    row = (sid, *row[1:])
     s.sql(
         """insert into sessions values(?,?,?,?,?,?,null,'base',0)
           on conflict(sid) do update set title=excluded.title""",
@@ -228,13 +242,10 @@ def register(s, row, *, draft=False):
 
 def refresh_metadata(s, item):
     """Resolve the client's own identity before consulting session-level exclusions."""
-    import drivers
-
-    remote, h, path, model, _, stamp = item
-    local = drivers.bind(s, h, remote)
-    if not visible(s, local, path):
+    _, _, path, model, _, stamp = item
+    local = register_visible(s, item)
+    if local is None:
         return False
-    register(s, item)
     if not s.get("override:" + local) and not s.one(
         "select 1 from jobs where sid=? and state in ('running','stopping','ready','preparing')",
         local,
@@ -274,7 +285,7 @@ def display_title(row):
 class Catalog(Router):
     def context(self, ses):
         sid = ses["sid"]
-        if sid.startswith("new-"):
+        if is_draft(self.s, sid):
             return "\n\nНовая сессия"
         if not visible(self.s, sid, ses["path"]):
             return ""
@@ -312,7 +323,7 @@ class Catalog(Router):
                     ("Модель", "models", h, ses["path"], j, ses["sid"], 0),
                 ]
             )
-            if not j and not ses["sid"].startswith("new-"):
+            if not j and not is_draft(self.s, ses["sid"]):
                 state = s.get("channel:" + ses["sid"], {})
                 if state.get("on"):
                     title += "\nКанал · Telegram"
@@ -532,7 +543,7 @@ class Catalog(Router):
             keys = []
             for h in ("codex", "opencode"):
                 ses = self.session(self.s.get("selected:" + h))
-                if ses and not ses["sid"].startswith("new-") and (not rest or rest == h):
+                if ses and not is_draft(self.s, ses["sid"]) and (not rest or rest == h):
                     keys.append((("Codex" if h == "codex" else "OpenCode"), "cleanup", ses["sid"]))
                 if (not rest or rest == h) and self.s.one(
                     "select 1 from jobs where h=? and sid!=? and mid is not null",

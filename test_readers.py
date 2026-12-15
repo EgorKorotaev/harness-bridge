@@ -119,6 +119,51 @@ class Readers(Case):
             self.assertFalse(sid.startswith("new-"))
             self.assertEqual(drivers.external(self.s, sid), "new-remote")
 
+    def test_legacy_new_prefix_preserves_privacy_and_resume(self):
+        for bound in (False, True):
+            sid = "new-legacy-" + str(bound)
+            row = (sid, "opencode", str(ROOT), "m", "hidden", 1)
+            s = self.s
+            s.sql("insert into sessions values(?,?,?,?,?,?,null,'base',0)", *row)
+            if bound:
+                s.sql("insert into bindings values(?,?,?)", "opencode", sid, sid)
+            self.assertFalse(drivers.is_draft(s, sid))
+            s.put("private:" + sid, True)
+            self.assertFalse(catalog.refresh_metadata(s, row))
+            self.assertEqual(register(s, row), sid)
+            with self.assertRaises(PermissionError):
+                drivers.read(s, sid)
+            s.put("private:" + sid, False)
+            self.assertTrue(catalog.refresh_metadata(s, row))
+            self.assertFalse(drivers.is_draft(s, sid))
+            with patch.object(
+                drivers.get("opencode"), "messages", return_value=[("m", 1, "assistant", "result")]
+            ) as messages:
+                self.assertEqual(drivers.read(s, sid)[0]["body"], "result")
+                messages.assert_called_once_with(sid, str(ROOT))
+            self.assertFalse(
+                Turn(
+                    dict(App(s, 1).session(sid), is_draft=drivers.is_draft(s, sid)), Queue()
+                ).is_draft
+            )
+
+    def test_legacy_ambiguous_draft_does_not_expose_a_second_copy(self):
+        row = ("new-" + "a" * 20, "opencode", str(ROOT), "m", "draft", 1)
+        self.s.sql("insert into sessions values(?,?,?,?,?,?,null,'base',0)", *row)
+        self.s.put("private:" + row[0], True)
+        self.assertTrue(drivers.is_draft(self.s, row[0]))
+        with self.assertRaises(Offline):
+            catalog.refresh_metadata(self.s, row)
+        self.assertEqual(self.s.one("select count(*) from sessions")[0], 1)
+
+    def test_real_draft_and_same_remote_id_stay_separate(self):
+        row = ("new-local", "opencode", str(ROOT), "m", "draft", 1)
+        sid = register(self.s, row, draft=True)
+        remote = register(self.s, row)
+        self.assertNotEqual(remote, sid)
+        self.assertTrue(drivers.is_draft(self.s, sid))
+        self.assertFalse(drivers.is_draft(self.s, remote))
+
     def test_reserved_id_survives_filtered_metadata(self):
         private = ("held", "codex", str(ROOT), "m", "private", 1)
         self.s.put("private:held", True)

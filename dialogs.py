@@ -11,6 +11,7 @@ import catalog
 import channels
 from catalog import display_title, safe
 from clients import Offline
+from drivers import is_draft
 from dialog_state import activity, badge, label, recent, touch
 from output import header, pages, time_msk
 from properties import CLOSE, RIGHTS
@@ -33,14 +34,14 @@ def menu_rows(s, mode, query):
     for r in all_rows:
         sid = r["sid"]
         if not r["touched"]:
-            if not sid.startswith("new-"):
+            if not is_draft(s, sid):
                 computer.append(("С компьютера", r))
             continue
         if activity(s, sid):
             active.append(("В работе", r))
         else:
             history.append(("Недавние", r))
-        if not channels.get(s, sid).get("on") and not sid.startswith("new-"):
+        if not channels.get(s, sid).get("on") and not is_draft(s, sid):
             pending.append(("С компьютера", r))
 
     def limited(rows):
@@ -142,7 +143,7 @@ def listing(app, mode="main", query="", page=0, intent=None, focus=None, errors=
 
 
 def last_answer(app, sid):
-    if sid.startswith("new-"):
+    if is_draft(app.s, sid):
         return "Ответь на это сообщение, чтобы начать работу."
     try:
         pair = catalog.latest_message(app.s, sid)
@@ -180,7 +181,7 @@ def content(app, sid):
         + translated(MODES[s.get("voice:" + sid) or s.get("voice", "both")], current(s))
     )
     body = last_answer(app, sid)
-    if sid.startswith("new-"):
+    if is_draft(app.s, sid):
         body = translated(body, current(s))
     return pages(body, head)
 
@@ -189,7 +190,7 @@ def controls(app, sid):
     keys = [
         [("⚙ Настройки", "sheet", sid), ("⚡ Действия", "native", None, sid, "actions", "", None)]
     ]
-    if sid.startswith("new-"):
+    if is_draft(app.s, sid):
         keys = [[("⚙ Настройки", "sheet", sid)]]
     if app.active(sid) or channels.get(app.s, sid).get("busy"):
         a = app.active(sid)
@@ -272,9 +273,9 @@ def preview(app, sid, mode, query, intent, part):
         keys.append(nav)
     if intent:
         keys.append(("Отправить заметку сюда", "note_send", sid, *intent[1:]))
-    elif channels.get(s, sid).get("on") or sid.startswith("new-") or activity(s, sid):
+    elif channels.get(s, sid).get("on") or is_draft(s, sid) or activity(s, sid):
         keys += controls(app, sid)
-        if not sid.startswith("new-") and not channels.get(s, sid).get("on"):
+        if not is_draft(s, sid) and not channels.get(s, sid).get("on"):
             keys.append(("Подключить", "ui_connect", sid))
     else:
         keys.append([("Подключить", "ui_connect", sid), ("Настройки", "sheet", sid)])
@@ -354,11 +355,11 @@ def history(app, sid, index, part=0, expected=None):
 def connect(app, sid):
     s = app.s
     row = app.session(sid)
-    if not row or row["h"] not in ("codex", "opencode"):
-        return app.say("Действие недоступно для выбранного клиента.", menu=True)
-    if not channels.get(s, sid).get("on") and not sid.startswith("new-"):
-        import pickup
+    import pickup
 
+    if not row or row["h"] not in pickup.SUPPORTED:
+        return app.say("Действие недоступно для выбранного клиента.", menu=True)
+    if not channels.get(s, sid).get("on") and not is_draft(s, sid):
         if app.active(sid):
             return app.say("Сессия занята, проверь диалоги.", menu=True)
         try:

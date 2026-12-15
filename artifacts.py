@@ -2,6 +2,7 @@
 
 from i18n import fragment
 
+import mistune
 import hashlib
 import json
 import re
@@ -28,25 +29,18 @@ def resolve(base, link, *, literal=False):
 
 
 def destinations(text):
-    """Scan Markdown targets with balanced parentheses, including angle-bracket paths."""
-    for marker in re.finditer(r"\[[^\]\n]{0,480}\]\(", text):
-        begin = marker.end()
-        depth = 0
-        for i in range(begin, min(len(text), begin + 481)):
-            char = text[i]
-            if char in "\r\n":
-                break
-            if char == "(":
-                depth += 1
-            elif char == ")":
-                if depth == 0:
-                    value = text[begin:i].strip()
-                    if value.startswith("<") and value.endswith(">"):
-                        value = value[1:-1]
-                    if value:
-                        yield value
-                    break
-                depth -= 1
+    """Use the same Markdown grammar as the answer renderer, ignoring code samples."""
+
+    def links(nodes):
+        for node in nodes:
+            if node["type"] in ("link", "image"):
+                url = node["attrs"]["url"]
+                if 0 < len(url) <= 1440:
+                    yield url
+            elif "children" in node:
+                yield from links(node["children"])
+
+    yield from links(mistune.create_markdown(renderer="ast")(text))
 
 
 def attach(app, route, body, ses, text):

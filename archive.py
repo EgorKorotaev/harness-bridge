@@ -1,5 +1,5 @@
 from i18n import fragment
-from catalog import register, visible, safe, forbidden, describe
+from catalog import register_visible, visible, safe, forbidden, describe
 from clients import Codex, oc
 from system_paths import path_key
 from pathlib import Path
@@ -26,12 +26,9 @@ def invoke(s, h, tool, args, meta):
         row = describe(h, oc("session/" + sid)["data"])
     if row[0] != sid or row[1] != h:
         raise PermissionError()
-    import drivers
-
-    local = drivers.bind(s, h, sid)
-    if not visible(s, local, row[2]):
+    local = register_visible(s, row)
+    if local is None:
         raise PermissionError()
-    register(s, row)
     row = (local, *row[1:])
     if tool == "note_state":
         return transition(s, args["id"], args["state"], local, h)

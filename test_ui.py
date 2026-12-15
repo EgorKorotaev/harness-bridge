@@ -312,7 +312,11 @@ class UI(Case):
     def test_markdown_balanced_file_targets(self):
         self.assertEqual(
             list(artifacts.destinations("[f](<Reports (1)/part (v2).txt>) [x](a.md)")),
-            ["Reports (1)/part (v2).txt", "a.md"],
+            ["Reports%20(1)/part%20(v2).txt", "a.md"],
+        )
+        self.assertEqual(
+            list(artifacts.destinations('[f](<report (draft.txt>) [x](a.md "Title") `[c](b.md)`')),
+            ["report%20(draft.txt", "a.md"],
         )
         self.assertFalse(list(artifacts.destinations("[f](a (1)")))
         self.assertRaises(ValueError, artifacts.resolve, ROOT, "%2e%2e/sibling")
