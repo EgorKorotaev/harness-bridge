@@ -1,0 +1,38 @@
+name: "Bug report · Ошибка"
+description: "Something broke or was confusing. Что сломалось или сбило с толку?"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **English or Russian · Можно по-русски**
+
+        Leave out tokens, pairing codes, chat IDs, private messages and file paths. / Уберите токены, коды привязки, ID, личные сообщения и пути к файлам.
+  - type: input
+    id: environment
+    attributes:
+      label: "Version and setup · Версия и окружение"
+      placeholder: "0.1.0 · Windows 11 · Codex 0.177.1 · Telegram iOS"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "How can we reproduce this? · Как повторить?"
+      placeholder: "Which client and button? Was it a reply? / Какой клиент и какая кнопка? Использовали ответ на сообщение?"
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: "What happened? · Что произошло?"
+      placeholder: "Expected vs. actual result · Что ожидали и что получили"
+    validations:
+      required: true
+  - type: input
+    id: frequency
+    attributes:
+      label: "How often? · Как часто?"
+      placeholder: "Once, sometimes, always · Один раз, иногда, всегда"
+    validations:
+      required: false

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="184" viewBox="0 0 960 184" role="img">
+  <title>Telegram · Harness Bridge · Codex and OpenCode</title>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="0.5">
+      <stop stop-color="#101829"/><stop offset="1" stop-color="#201937"/>
+    </linearGradient>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1" fill="#91abda" opacity="0.18"/>
+    </pattern>
+  </defs>
+  <rect width="960" height="184" rx="18" fill="url(#bg)"/>
+  <rect width="960" height="184" rx="18" fill="url(#grid)"/>
+  <g font-family="Segoe UI, DejaVu Sans, sans-serif" fill="#f3f6ff">
+    <g stroke-width="2.5" fill="none">
+      <path d="M259 92H371" stroke="#77d7fe"/>
+      <path d="M593 92C665 92 637 49 710 49" stroke="#67e8c4"/>
+      <path d="M593 92C665 92 637 135 710 135" stroke="#b09afe"/>
+    </g>
+    <g fill="#17243a" stroke="#38516f" stroke-width="1.5">
+      <rect x="36" y="58" width="226" height="68" rx="34"/>
+      <rect x="367" y="45" width="230" height="94" rx="18"/>
+      <rect x="706" y="18" width="218" height="62" rx="15"/>
+      <rect x="706" y="104" width="218" height="62" rx="15"/>
+    </g>
+    <g fill="#77d7fe">
+      <path d="M63 91l36-15-7 32-13-10 12-14-16 12z"/>
+      <circle cx="313" cy="92" r="5"/>
+    </g>
+    <g fill="#67e8c4"><circle cx="649.5" cy="70.5" r="5"/><circle cx="734" cy="49" r="6"/></g>
+    <g fill="#b09afe"><circle cx="649.5" cy="113.5" r="5"/><circle cx="734" cy="135" r="6"/></g>
+    <g font-weight="600" font-size="26">
+      <text x="114" y="101">Telegram</text>
+      <text x="756" y="58">Codex</text>
+      <text x="756" y="144">OpenCode</text>
+    </g>
+    <g text-anchor="middle" font-weight="600" font-size="27">
+      <text x="482" y="86">Harness</text>
+      <text x="482" y="119" fill="#b4c8ee">Bridge</text>
+    </g>
+  </g>
+</svg>

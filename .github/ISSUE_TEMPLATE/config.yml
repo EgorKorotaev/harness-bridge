@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "Help and examples · Инструкции и примеры"
+    url: "https://github.com/EgorKorotaev/harness-bridge#readme"
+    about: "Start here for setup and examples. Здесь описаны установка и первые шаги."
+  - name: "Agent Voice"
+    url: "https://github.com/EgorKorotaev/agent-voice/issues/new/choose"
+    about: "Speech synthesis and timing · Озвучка и синхронизация"

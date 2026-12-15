@@ -1,8 +1,20 @@
-# Harness Bridge 0.1.0
+# Harness Bridge
 
 **English** · [Русский](README.ru.md) · [Agent guide](HARNESS-GUIDE.md) · [Components and licenses](NOTICES.md)
 
-Work with your own Codex and OpenCode sessions in a private Telegram chat. Browse a project, start or resume a conversation, answer questions, send files, and continue on the computer. Each installation belongs to one Telegram account. You need one working client. Local inference providers are configured in the client.
+[![Preview v0.1.0](https://img.shields.io/badge/preview-v0.1.0-725AC1)](https://github.com/EgorKorotaev/harness-bridge/releases/tag/v0.1.0)
+[![Telegram](https://img.shields.io/badge/Telegram-private_chat-168DCA?logo=telegram&logoColor=white)](https://t.me/BotFather)
+[![GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-298355)](LICENSE)
+
+Start work in Codex or OpenCode on your computer and pick it up in Telegram. One private bot can follow several projects. Reply to a message to continue that exact session.
+
+![Telegram · Harness Bridge · Codex + OpenCode](https://raw.githubusercontent.com/EgorKorotaev/harness-bridge/main/.github/route.svg)
+
+**Download v0.1.0** · [Windows x64](https://github.com/EgorKorotaev/harness-bridge/releases/download/v0.1.0/Harness-Bridge-0.1.0-windows-x64.zip) · [Linux x86-64](https://github.com/EgorKorotaev/harness-bridge/releases/download/v0.1.0/Harness-Bridge-0.1.0-linux-x86_64.tar.gz) · [SHA-256](https://github.com/EgorKorotaev/harness-bridge/releases/download/v0.1.0/SHA256SUMS.txt)
+
+One configured client is enough. Python is bundled. [Ask an agent to install it](#ask-an-agent-to-set-it-up) · [First conversation](#first-conversation) · [Voice replies](#optional-speech)
+
+**Two projects both named demo?** Even if the latest answer came from the second project, reply to a message from the first to continue there. Reply with `/chats` to see its settings. A standalone message stays in your notes.
 
 **While Harness Bridge is running, anyone with access to your Telegram account can give your agents tasks within their granted permissions. Closing the terminal leaves the bridge running in the background. To stop accepting new tasks, stop the bridge on your computer.**
 
@@ -17,6 +29,13 @@ Work with your own Codex and OpenCode sessions in a private Telegram chat. Brows
 During setup, check marks show completed steps and an arrow marks the current action. Plain terminals get a text version. Set `NO_COLOR=1` to disable color. Pair in an interactive terminal without redirecting output. The one-time code remains in scrollback. If it expires, request a new one in the same window and send the most recent eight digits. Send `/new` in the chat if the menu has not appeared yet.
 
 The bot must be free of other receivers and webhooks. Existing conflicting menus are preserved. To replace a lost token for the same bot, stop the bridge and run `pair` locally. This preserves project bindings and notes. If Windows cannot protect the token, repeat setup under your own interactive Windows login. On Linux use an owner-only data directory.
+
+<details>
+<summary>See the setup checklist · Russian example with fictional data</summary>
+
+![Terminal pairing checklist](https://raw.githubusercontent.com/EgorKorotaev/harness-bridge/main/.github/first-run.png)
+
+</details>
 
 ## Ask an agent to set it up
 
@@ -60,3 +79,9 @@ Use the launcher above or run `.venv/bin/python cli.py start` on Linux and `.ven
 Development checks used Windows x64, Ubuntu x86-64 under WSL, Codex CLI 0.177.1 and 0.169.0, and OpenCode 2.5.0. Client APIs may change. OpenCode does not expose a confirmed goal status in the tested schema. Codex goal cards depend on Telegram pin permissions. Review is experimental. See [test boundaries](NOTICES.md).
 
 The source is licensed under [GPL-3.0-only](LICENSE). Personal and commercial use are permitted. We chose this license so recipients of distributed modifications can inspect, modify and share them on the same terms. Third-party components retain their own licenses.
+
+## Feedback
+
+Did you have to tap twice? Tell us what happened after the first tap. Even one example can help us reproduce the problem. English and Russian are welcome. Leave out tokens, pairing codes and private messages.
+
+[Report a bug](https://github.com/EgorKorotaev/harness-bridge/issues/new?template=01-bug.yml) · [Suggest an idea](https://github.com/EgorKorotaev/harness-bridge/issues/new?template=02-idea.yml) · [Suggest a client](https://github.com/EgorKorotaev/harness-bridge/issues/new?template=03-adapter.yml) · [Contribute](https://github.com/EgorKorotaev/harness-bridge/blob/main/CONTRIBUTING.md)

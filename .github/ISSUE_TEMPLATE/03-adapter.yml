@@ -1,0 +1,31 @@
+name: "Another client · Другой клиент"
+description: "Suggest a coding agent or share an adapter. Предложите клиент или адаптер."
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **English or Russian · Можно по-русски**
+
+        Leave out tokens, pairing codes, chat IDs, private messages and file paths. / Уберите токены, коды привязки, ID, личные сообщения и пути к файлам.
+  - type: input
+    id: client
+    attributes:
+      label: "Client and public documentation · Клиент и документация"
+      placeholder: "Name, public link, OS · Название, открытая ссылка, ОС"
+    validations:
+      required: true
+  - type: textarea
+    id: workflow
+    attributes:
+      label: "First useful action · Какое действие нужно первым?"
+      placeholder: "Start a task, resume a session… / Начать задачу, продолжить сессию…"
+    validations:
+      required: true
+  - type: textarea
+    id: api
+    attributes:
+      label: "Integration details · Способ подключения"
+      placeholder: "CLI, SDK, local API…"
+    validations:
+      required: false

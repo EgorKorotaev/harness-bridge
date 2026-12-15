@@ -1,0 +1,31 @@
+name: "Feature idea · Идея"
+description: "Tell us about a task you want to make easier. Какую задачу хочется упростить?"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **English or Russian · Можно по-русски**
+
+        Leave out tokens, pairing codes, chat IDs, private messages and file paths. / Уберите токены, коды привязки, ID, личные сообщения и пути к файлам.
+  - type: textarea
+    id: task
+    attributes:
+      label: "What are you trying to do? · Что хочется сделать?"
+      placeholder: "I switch between two projects on the phone… / На телефоне я переключаюсь между проектами…"
+    validations:
+      required: true
+  - type: textarea
+    id: friction
+    attributes:
+      label: "Where does it get awkward? · Что сейчас мешает?"
+      placeholder: "A real example helps. / Можно описать один конкретный случай."
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "Your idea · Ваш вариант"
+      placeholder: "A sketch or a sentence is enough. / Достаточно пары слов."
+    validations:
+      required: false
