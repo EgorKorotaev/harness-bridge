@@ -116,7 +116,7 @@ def create(app, d, target=None):
     if not visible(s, "", d["path"]):
         return app.say("Папка недоступна.", menu=True)
     sid = "new-" + uid()
-    register(s, (sid, d["h"], d["path"], d["model"], "Новый диалог", s.now()))
+    register(s, (sid, d["h"], d["path"], d["model"], "Новый диалог", s.now()), draft=True)
     for key in ("voice", "auto_clean"):
         s.put(key + ":" + sid, d["voice" if key == "voice" else "clean"])
     if d["mode"] != "base":

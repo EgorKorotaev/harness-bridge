@@ -1,6 +1,11 @@
 import unittest, tempfile, subprocess, sys
 from pathlib import Path
 from store import Store, singleton
+from urllib.parse import quote
+
+SOURCE_DIR = Path(__file__).resolve().parent
+FIXTURE_PATH = SOURCE_DIR.name + "/qa/qa.txt"
+FIXTURE_LINK = quote(FIXTURE_PATH)
 
 
 def message(i, text="a", owner=1, **extra):

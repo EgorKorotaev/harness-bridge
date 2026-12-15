@@ -7,7 +7,7 @@ import json
 
 
 def invoke(s, h, tool, args, meta):
-    if s.get("pause"):
+    if s.get("pause") or h not in ("codex", "opencode"):
         raise PermissionError()
     if tool == "notes":
         return notes(s, args)
@@ -24,11 +24,14 @@ def invoke(s, h, tool, args, meta):
             c.close()
     else:
         row = describe(h, oc("session/" + sid)["data"])
-    if row[0] != sid or not visible(s, sid, row[2]):
+    if row[0] != sid or row[1] != h:
         raise PermissionError()
-    local = register(s, row)
+    import drivers
+
+    local = drivers.bind(s, h, sid)
     if not visible(s, local, row[2]):
         raise PermissionError()
+    register(s, row)
     row = (local, *row[1:])
     if tool == "note_state":
         return transition(s, args["id"], args["state"], local, h)

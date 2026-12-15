@@ -75,19 +75,8 @@ def refresh_pc(app, intent=None):
     for h in ADAPTERS:
         try:
             for info in catalog.discover(h):
-                sid, _, path, model, _, stamp = info
-                if not catalog.visible(app.s, sid, path):
-                    continue
-                sid = catalog.register(app.s, info)
-                if not app.s.get("override:" + sid) and not app.active(sid):
-                    app.s.sql(
-                        "update sessions set last=?,model=? where sid=? and path=? and last<?",
-                        stamp,
-                        model,
-                        sid,
-                        path,
-                        stamp,
-                    )
+                if info[1] == h:
+                    catalog.refresh_metadata(app.s, info)
         except (
             ValueError,
             TypeError,
@@ -365,6 +354,8 @@ def history(app, sid, index, part=0, expected=None):
 def connect(app, sid):
     s = app.s
     row = app.session(sid)
+    if not row or row["h"] not in ("codex", "opencode"):
+        return app.say("Действие недоступно для выбранного клиента.", menu=True)
     if not channels.get(s, sid).get("on") and not sid.startswith("new-"):
         import pickup
 

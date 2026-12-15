@@ -13,10 +13,11 @@ from media import outgoing
 from store import uid
 
 
-def resolve(base, link):
-    if re.match(r"^(?:https?|file|ftp|data):|^[/\\]{2}", link, re.IGNORECASE):
+def resolve(base, link, *, literal=False):
+    value = link if literal else unquote(link.split("#")[0])
+    if re.match(r"^(?:https?|file|ftp|data):|^[/\\]{2}", value, re.IGNORECASE):
         raise ValueError("remote")
-    path = Path(unquote(link.split("#")[0]))
+    path = Path(value)
     if path.drive and not path.is_absolute():
         raise ValueError("drive")
     if any(
@@ -26,14 +27,36 @@ def resolve(base, link):
     return outgoing(base / path, base)
 
 
+def destinations(text):
+    """Scan Markdown targets with balanced parentheses, including angle-bracket paths."""
+    for marker in re.finditer(r"\[[^\]\n]{0,480}\]\(", text):
+        begin = marker.end()
+        depth = 0
+        for i in range(begin, min(len(text), begin + 481)):
+            char = text[i]
+            if char in "\r\n":
+                break
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                if depth == 0:
+                    value = text[begin:i].strip()
+                    if value.startswith("<") and value.endswith(">"):
+                        value = value[1:-1]
+                    if value:
+                        yield value
+                    break
+                depth -= 1
+
+
 def attach(app, route, body, ses, text):
     if not visible(app.s, ses["sid"], ses["path"]):
         return
     base = Path(ses["path"])
     seen = set()
-    for match in re.finditer(r"\[[^\]\n]*\]\(([^)\n]{1,480})\)", text):
+    for target in destinations(text):
         try:
-            p = resolve(base, match[1].strip("<>"))
+            p = resolve(base, target)
             if not visible(app.s, ses["sid"], str(p.parent)):
                 continue
             if p in seen or p.suffix.lower() in (".key", ".pem", ".pfx", ".env", ".sqlite", ".db"):
@@ -67,7 +90,7 @@ def download(app, sid, rel, digest):
         if not ses or not visible(app.s, sid, ses["path"]):
             raise ValueError
         base = Path(ses["path"])
-        p = resolve(base, rel)
+        p = resolve(base, rel, literal=True)
         if not visible(app.s, sid, str(p.parent)):
             raise ValueError
         if hashlib.sha256(p.read_bytes()).hexdigest() != digest:

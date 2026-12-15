@@ -22,13 +22,19 @@ def receipt(app, job, kind, data):
     s.event("end", sid, job=j, status="accepted")
     if kind == "forked":
         row = data["row"]
-        if not visible(s, row[0], row[2]) or app.session(row[0]):
+        from drivers import bind
+
+        source = app.session(sid)
+        if not source or row[1] != source["h"] or source["path"] != row[2]:
+            return app.say("Проверь новую ветку на ПК.")
+        local = bind(s, row[1], row[0])
+        if not visible(s, local, row[2]) or app.session(local):
             app.say("Проверь новую ветку на ПК.")
             return
         register(s, row)
         from dialog_state import touch
 
-        touch(s, row[0], False)
+        touch(s, local, False)
         app.say(
             "🌿 /fork · "
             + row[1]
@@ -37,7 +43,7 @@ def receipt(app, job, kind, data):
             + "\n"
             + safe(row[4])
             + fragment(app.s, "\nОтветь на это сообщение для работы в новой ветке."),
-            route={"sid": row[0]},
+            route={"sid": local},
             localize=False,
         )
     else:

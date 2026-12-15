@@ -102,9 +102,11 @@ class Languages(Case):
             ):
                 self.assertNotRegex(str(self.draw(self.app.open_ui, name)), "[А-Яа-я]")
             for key in ["", "voice", "model", "access", "clean"]:
-                self.assertNotRegex(
-                    str(self.draw(properties.sheet, self.app, "codex", key)), "[А-Яа-я]"
-                )
+                body = self.draw(properties.sheet, self.app, "codex", key)
+                if key == "":
+                    self.assertIn(str(catalog.ROOT), body["text"])
+                body["text"] = body["text"].replace(str(catalog.ROOT), "")
+                self.assertNotRegex(str(body), "[А-Яа-я]")
 
     def test_reversible_mcp(self):
         for name in ("config.toml", "opencode.json"):

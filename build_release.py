@@ -219,7 +219,11 @@ def check(release, home):
     env = dict(
         os.environ, HARNESS_BRIDGE_HOME=str(home), PATH=str(home), HARNESS_BRIDGE_VOICE="off"
     )
-    script = "import psutil,mistune,sqlite3,ssl,receiver,worker;from system_paths import documents;print(documents().is_absolute())"
+    script = (
+        "import psutil,mistune,sqlite3,ssl,receiver,worker;"
+        "from system_paths import documents;from drivers import ADAPTERS;"
+        "assert set(ADAPTERS)=={'codex','opencode'};assert documents().is_absolute()"
+    )
     subprocess.run([py, "-E", "-s", "-B", "-X", "utf8", "-c", script], env=env, cwd=app, check=True)
     subprocess.run(
         [py, "-E", "-s", "-B", "-X", "utf8", app / "cli.py", "status"],

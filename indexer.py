@@ -1,6 +1,6 @@
 """Refresh session metadata only. A transcript requires an explicit read."""
 
-from catalog import discover, register, visible
+from catalog import discover, refresh_metadata
 from store import Store
 from drivers import ADAPTERS
 
@@ -8,26 +8,10 @@ from drivers import ADAPTERS
 def sync(s, h):
     count = 0
     for item in discover(h):
-        sid, _, path, model, _, stamp = item
-        if not visible(s, sid, path):
+        if item[1] != h:
             continue
-
-        def save():
-            local = register(s, item)
-            if not s.get("override:" + local) and not s.one(
-                "select 1 from jobs where sid=? and state in ('running','stopping')", local
-            ):
-                s.sql(
-                    "update sessions set last=?, model=? where sid=? and path=? and last<?",
-                    stamp,
-                    model,
-                    local,
-                    path,
-                    stamp,
-                )
-
-        s.atomic(save)
-        count += 1
+        if s.atomic(refresh_metadata, s, item):
+            count += 1
     return count
 
 

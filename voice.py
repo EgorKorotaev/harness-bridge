@@ -215,6 +215,10 @@ class Voice(Media):
     def send_voice(self, job, speech, metrics, fallback):
         sid = job["sid"]
         route = self.result_route(job)
+        from artifacts import attach
+
+        attachments = {}
+        attach(self, route, attachments, self.session(sid), fallback)
         speaker = self.s.get("speaker:" + job["h"], "aidar" if job["h"] == "codex" else "baya")
         self.s.send(
             "sendVoice",
@@ -224,6 +228,7 @@ class Voice(Media):
             _fallback=True,
             _text=fallback,
             _metrics=metrics,
+            **attachments,
             caption=header(self.session(sid), metrics),
             parse_mode="HTML",
             reply_parameters=dict(message_id=job["mid"], allow_sending_without_reply=True),

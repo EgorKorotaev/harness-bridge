@@ -1,4 +1,4 @@
-from test_store import Case, message
+from test_store import Case, message, FIXTURE_PATH
 from clients import ROOT
 from media import *
 from unittest.mock import patch, Mock
@@ -49,7 +49,7 @@ class Files(Case):
         self.assertEqual(next((s.folder / "files/notes").glob("*.txt")).read_bytes(), b"qa")
         register(s, ("a", "codex", str(ROOT), "gpt", "title", 1))
         s.put("selected:codex", "a")
-        r.command("/file", "codex harness-bridge/qa/qa.txt", 4)
+        r.command("/file", "codex " + FIXTURE_PATH, 4)
         with patch("transport.upload", return_value={"message_id": 89}):
             while drain(s, bot):
                 pass

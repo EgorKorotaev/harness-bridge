@@ -11,7 +11,7 @@ from catalog import ROOT, register
 from clients import Offline
 from examples.echo import Echo
 from stats import App
-from test_store import Case, message
+from test_store import Case, message, SOURCE_DIR
 
 
 class Readers(Case):
@@ -64,7 +64,7 @@ class Readers(Case):
             )
             self.assertNotIn("answerMarker", "".join(self.s.db.iterdump()))
             self.assertEqual(history(self.s, {"query": "answerMarker"})["items"], [])
-            self.info["cwd"] = str(ROOT / "harness-bridge")
+            self.info["cwd"] = str(SOURCE_DIR)
             with self.assertRaises(Offline):
                 drivers.read(self.s, "same")
 
@@ -101,11 +101,57 @@ class Readers(Case):
             with self.assertRaises(Offline):
                 drivers.read(self.s, local)
 
+    def test_external_ids_never_alias_drafts_or_inherit_privacy(self):
+        one = ("same", "codex", str(ROOT), "m", "private title", 1)
+        two = ("same", "opencode", str(ROOT), "m", "visible title", 2)
+        first = register(self.s, one)
+        self.s.put("private:" + first, True)
+        with patch("indexer.discover", return_value=[two]):
+            self.assertEqual(indexer.sync(self.s, "opencode"), 1)
+        second = register(self.s, two)
+        self.assertNotEqual(first, second)
+        self.assertTrue(catalog.visible(self.s, second, ROOT))
+        ids = [
+            register(self.s, ("new-remote", h, str(ROOT), "m", h, 3)) for h in ("codex", "opencode")
+        ]
+        self.assertNotEqual(*ids)
+        for sid in ids:
+            self.assertFalse(sid.startswith("new-"))
+            self.assertEqual(drivers.external(self.s, sid), "new-remote")
+
+    def test_reserved_id_survives_filtered_metadata(self):
+        private = ("held", "codex", str(ROOT), "m", "private", 1)
+        self.s.put("private:held", True)
+        self.assertFalse(catalog.refresh_metadata(self.s, private))
+        self.assertIsNone(self.s.one("select sid from sessions where sid=?", "held"))
+        other = register(self.s, ("held", "opencode", str(ROOT), "m", "visible", 1))
+        self.assertNotEqual(other, "held")
+        self.assertEqual(drivers.external(self.s, other), "held")
+        self.s.put("private:held", False)
+        self.assertTrue(catalog.refresh_metadata(self.s, private))
+        self.assertEqual(register(self.s, private), "held")
+
+    def test_missing_adapter_cannot_fall_back_to_codex(self):
+        import dialogs
+        import pickup
+
+        register(self.s, ("example", "unknown", str(ROOT), "m", "Fixture", 1))
+        with patch("pickup.Codex") as codex, patch("pickup.oc") as oc:
+            dialogs.connect(App(self.s, 1), "example")
+            with self.assertRaises(Offline):
+                pickup.snapshot("unknown", "example")
+            codex.assert_not_called()
+            oc.assert_not_called()
+
     def test_echo_disconnected_and_restored(self):
-        self.assertNotIn("echo", drivers.ADAPTERS)
+        # A developer can run this suite with the example already registered.
+        registry = patch.dict(drivers.ADAPTERS)
+        registry.start()
+        self.addCleanup(registry.stop)
+        drivers.ADAPTERS.pop("echo", None)
         s = self.s
         s.put("voice", "text")
-        register(s, ("new-example", "echo", str(ROOT), "echo", "Fixture", 1))
+        register(s, ("new-example", "echo", str(ROOT), "echo", "Fixture", 1), draft=True)
         app = App(s, 1)
         self.assertEqual(app.session("new-example")["h"], "echo")
         with patch.dict(drivers.ADAPTERS, echo=Echo()):

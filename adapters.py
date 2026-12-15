@@ -16,6 +16,7 @@ class Turn:
     def __init__(self, session, events):
         self.session = dict(session)
         self.sid = session["sid"]
+        self.is_draft = self.sid.startswith("new-")
         self.events = events
         self.commands = queue.Queue()
         self.id = uid()
@@ -85,7 +86,7 @@ class Turn:
                 opt["config"] = {"model_reasoning_effort": effort}
         if name != "—":
             opt["model"] = name
-        if self.sid.startswith("new-"):
+        if self.is_draft:
             r = c.call("thread/start", **opt)
         else:
             t = c.call("thread/read", threadId=self.sid, includeTurns=False)["thread"]
@@ -414,7 +415,7 @@ class Turn:
         model = model_ref(s["model"])
         delivery = "queue"
         self.guard()
-        if self.sid.startswith("new-"):
+        if self.is_draft:
             self.guard()
             r = oc(
                 "session",

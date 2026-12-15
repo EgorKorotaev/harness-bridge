@@ -27,9 +27,12 @@ def recent(s, h):
         for sid, _, path, model, title, stamp in rows:
             if best and stamp < best[0]:
                 break
-            if not visible(s, sid, path) or s.get("qa:" + sid):
+            from drivers import bind
+
+            local = bind(s, h, sid)
+            if not visible(s, local, path) or s.get("qa:" + local):
                 continue
-            if s.one("select 1 from jobs where sid=? and state in ('running','stopping')", sid):
+            if s.one("select 1 from jobs where sid=? and state in ('running','stopping')", local):
                 continue
             try:
                 if client:
@@ -54,9 +57,9 @@ def recent(s, h):
             except (Offline, KeyError, TypeError):
                 continue
             for ident, at in inputs:
-                if s.get("input:" + sid + ":" + ident) or s.one(
+                if s.get("input:" + local + ":" + ident) or s.one(
                     "select 1 from jobs where sid=? and (turn=? or (mid is not null and at-2<=? and updated+2>=?))",
-                    sid,
+                    local,
                     ident,
                     at,
                     at,
@@ -99,6 +102,8 @@ def show_recent(app, mid):
 
 
 def snapshot(h, sid):
+    if h not in ("codex", "opencode"):
+        raise Offline("Действие недоступно для выбранного клиента.")
     if h == "opencode":
         base = "session/" + sid
         data = oc(base)["data"]

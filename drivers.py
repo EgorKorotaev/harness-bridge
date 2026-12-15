@@ -184,8 +184,14 @@ def bind(s, h, remote):
     existing = s.one("select sid from bindings where h=? and remote=?", h, remote)
     if existing:
         return existing[0]
-    other = s.one("select h from sessions where sid=?", remote)
-    if other and other["h"] != h:
+    # A filtered session can reserve an ID before it has a sessions row.
+    other = s.one(
+        "select 1 from bindings where sid=? union all select 1 from sessions where sid=? and h<>?",
+        remote,
+        remote,
+        h,
+    )
+    if remote.startswith(("new-", "ref-")) or other:
         local = "ref-" + uid()
         s.put("external_id:" + local, remote)
     else:

@@ -24,7 +24,7 @@ from echo import Echo
 ADAPTERS["echo"] = Echo()
 ```
 
-Restart your development instance. Echo should appear in New conversation. Pick a folder, select the echo model, create the conversation and reply twice. Check that the second turn uses the same ID. Echo deliberately provides only text and does not store a transcript.
+Restart your development instance. Echo should appear in New conversation. Pick a folder, select the echo model, create the conversation and reply twice. Check that the second turn uses the same ID. Echo deliberately provides only text and does not store a transcript. Run tests with the registration enabled. Before building the official two-client package, remove the example registration and the local copy of echo.py. A custom distribution should declare its intended registry in the build check.
 
 | Operation | Contract |
 |---|---|

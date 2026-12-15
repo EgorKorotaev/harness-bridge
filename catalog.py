@@ -209,11 +209,13 @@ def client_sessions(h):
             c.close()
 
 
-def register(s, row):
+def register(s, row, *, draft=False):
     import drivers
 
     remote, h, *info = row
-    sid = remote if remote.startswith("new-") else drivers.bind(s, h, remote)
+    if draft and not remote.startswith("new-"):
+        raise ValueError("Invalid draft ID")
+    sid = remote if draft else drivers.bind(s, h, remote)
     row = (sid, h, *info)
     s.sql(
         """insert into sessions values(?,?,?,?,?,?,null,'base',0)
@@ -222,6 +224,30 @@ def register(s, row):
     )
 
     return sid
+
+
+def refresh_metadata(s, item):
+    """Resolve the client's own identity before consulting session-level exclusions."""
+    import drivers
+
+    remote, h, path, model, _, stamp = item
+    local = drivers.bind(s, h, remote)
+    if not visible(s, local, path):
+        return False
+    register(s, item)
+    if not s.get("override:" + local) and not s.one(
+        "select 1 from jobs where sid=? and state in ('running','stopping','ready','preparing')",
+        local,
+    ):
+        s.sql(
+            "update sessions set last=?,model=? where sid=? and path=? and last<?",
+            stamp,
+            model,
+            local,
+            path,
+            stamp,
+        )
+    return True
 
 
 def latest_message(s, sid):
@@ -349,7 +375,9 @@ class Catalog(Router):
                 s.put("override:" + sid, True)
             else:
                 sid = "new-" + uid()
-                register(s, (sid, h, path, model, Path(path).name + " " + sid[-5:], s.now()))
+                register(
+                    s, (sid, h, path, model, Path(path).name + " " + sid[-5:], s.now()), draft=True
+                )
             return self.action("select", sid, j)
         if op == "list":
             h, path, j, page, query = a

@@ -18,7 +18,7 @@ class Echo(Adapter):
         turn.guard()
         if turn.session["mode"] != "base" or turn.session.get("action"):
             raise Offline("Echo supports basic text only")
-        if turn.sid.startswith("new-"):
+        if turn.is_draft:
             turn.sid = "echo_" + uid()
         elif not turn.sid.startswith("echo_"):
             raise Offline("Unknown Echo session")

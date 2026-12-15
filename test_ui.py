@@ -12,7 +12,8 @@ from catalog import ROOT, register
 from dialog_state import activity, badge, touch
 from output import header
 from stats import App
-from test_store import Case, message
+from system_paths import path_key
+from test_store import Case, message, SOURCE_DIR, FIXTURE_LINK
 
 
 class UI(Case):
@@ -277,10 +278,10 @@ class UI(Case):
 
     def test_files(self):
         self.s.sql("insert into jobs(id,sid,h,state,body) values('j','x','codex','done','{}')")
-        self.a.deliver(self.a.job("j"), "[проверка](harness-bridge/qa/qa.txt)", {}, True)
+        self.a.deliver(self.a.job("j"), f"[проверка]({FIXTURE_LINK})", {}, True)
         msg = self.out()
         self.assertIn("qa.txt", str(msg["reply_markup"]))
-        self.s.put("private:" + str(ROOT / "harness-bridge").lower(), True)
+        self.s.put("private:" + path_key(SOURCE_DIR), True)
         self.tap(msg, "qa.txt")
         self.assertFalse(self.s.one("select 1 from outbox where method='sendDocument'"))
         self.assertRaises(ValueError, artifacts.resolve, ROOT, "../outside.txt")
@@ -292,6 +293,30 @@ class UI(Case):
         self.assertIn("🟡 210k · 82%", t)
         self.assertNotIn("занято", t)
         self.assertIn("<blockquote expandable>", t)
+
+    def test_voice_retains_files_and_discards_transcript(self):
+        self.s.put("voice", "voice")
+        self.s.sql("insert into jobs(id,sid,h,state,body) values('j','x','codex','done','{}')")
+        self.a.deliver(
+            self.a.job("j"), f"[проверка]({FIXTURE_LINK})<voice>Готово</voice>", {}, True
+        )
+        row = self.s.claim()
+        self.assertEqual(row["method"], "sendVoice")
+        body = json.loads(row["body"])
+        self.assertIn("qa.txt", str(body["reply_markup"]))
+        self.assertNotIn("Полный текст", str(body))
+        self.s.atomic(self.s.receipt, row, dict(message_id=211))
+        self.assertEqual(self.s.one("select body from outbox where id=?", row["id"])[0], "{}")
+        self.assertTrue(self.s.one("select 1 from buttons where mid=211"))
+
+    def test_markdown_balanced_file_targets(self):
+        self.assertEqual(
+            list(artifacts.destinations("[f](<Reports (1)/part (v2).txt>) [x](a.md)")),
+            ["Reports (1)/part (v2).txt", "a.md"],
+        )
+        self.assertFalse(list(artifacts.destinations("[f](a (1)")))
+        self.assertRaises(ValueError, artifacts.resolve, ROOT, "%2e%2e/sibling")
+        self.assertRaises(ValueError, artifacts.resolve, ROOT, "%2f%2fother/shared")
 
     def test_manual_clean_change(self):
         self.s.put("global_clean", 1)
@@ -414,9 +439,12 @@ class UI(Case):
         self.assertEqual(cleanup.candidates(self.s, "real", 1, 0), [101])
 
     def test_hidden_nested_file_no_button(self):
-        self.s.put("private:" + str(ROOT / "harness-bridge").lower(), True)
         b = {}
-        artifacts.attach(self.a, {}, b, self.a.session("x"), "[file](harness-bridge/qa/qa.txt)")
+        artifacts.attach(self.a, {}, b, self.a.session("x"), f"[file]({FIXTURE_LINK})")
+        self.assertIn("reply_markup", b)
+        self.s.put("private:" + path_key(SOURCE_DIR), True)
+        b = {}
+        artifacts.attach(self.a, {}, b, self.a.session("x"), f"[file]({FIXTURE_LINK})")
         self.assertFalse(b)
 
     def test_note_voice_opencode(self):
