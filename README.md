@@ -80,6 +80,10 @@ Development checks used Windows x64, Ubuntu x86-64 under WSL, Codex CLI 0.177.1 
 
 The source is licensed under [GPL-3.0-only](LICENSE). Personal and commercial use are permitted. We chose this license so recipients of distributed modifications can inspect, modify and share them on the same terms. Third-party components retain their own licenses.
 
+## Acknowledgments
+
+Special thanks to [Alesha](https://alesha.pro/) ([@superalesha](https://x.com/superalesha)) and his «Голова» (*Golova*). They inspired me to build Harness Bridge so I could pick up conversations with the agents on my computer right from Telegram. 🦄
+
 ## Feedback
 
 Did you have to tap twice? Tell us what happened after the first tap. Even one example can help us reproduce the problem. English and Russian are welcome. Leave out tokens, pairing codes and private messages.
