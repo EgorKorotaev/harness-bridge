@@ -1,8 +1,8 @@
 """Text-only adapter example. Register explicitly in a development copy."""
 
-from drivers import Adapter
-from clients import Offline
-from store import uid
+from harness_bridge.drivers import Adapter
+from harness_bridge.clients import Offline
+from harness_bridge.store import uid
 
 
 class Echo(Adapter):

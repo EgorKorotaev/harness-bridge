@@ -7,5 +7,5 @@ set "RELEASE=%ROOT%versions\%HB_RELEASE%"
 "%RELEASE%\runtime\python.exe" -E -s -B -X utf8 "%RELEASE%\app\cli.py" %*
 exit /b %errorlevel%
 :source
-"%ROOT%.venv\Scripts\python.exe" -E -s -B -X utf8 "%ROOT%cli.py" %*
+"%ROOT%.venv\Scripts\python.exe" -E -s -B -X utf8 "%ROOT%src\cli.py" %*
 exit /b %errorlevel%

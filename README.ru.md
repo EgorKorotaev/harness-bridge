@@ -2,7 +2,7 @@
 
 **Русский** · [English](README.md) · [Инструкция для агента](HARNESS-GUIDE.md) · [Сборка и компоненты](NOTICES.md)
 
-[![Preview v0.1.0](https://img.shields.io/badge/preview-v0.1.0-725AC1)](https://github.com/EgorKorotaev/harness-bridge/releases/tag/v0.1.0)
+[![Preview v0.1.1](https://img.shields.io/badge/preview-v0.1.1-725AC1)](https://github.com/EgorKorotaev/harness-bridge/releases/tag/v0.1.1)
 [![Telegram](https://img.shields.io/badge/Telegram-private_chat-168DCA?logo=telegram&logoColor=white)](https://t.me/BotFather)
 [![GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-298355)](LICENSE)
 
@@ -10,7 +10,7 @@
 
 ![Telegram · Harness Bridge · Codex + OpenCode](https://raw.githubusercontent.com/EgorKorotaev/harness-bridge/main/.github/route.svg)
 
-**Скачать v0.1.0** · [Windows x64](https://github.com/EgorKorotaev/harness-bridge/releases/download/v0.1.0/Harness-Bridge-0.1.0-windows-x64.zip) · [Linux x86-64](https://github.com/EgorKorotaev/harness-bridge/releases/download/v0.1.0/Harness-Bridge-0.1.0-linux-x86_64.tar.gz) · [SHA-256](https://github.com/EgorKorotaev/harness-bridge/releases/download/v0.1.0/SHA256SUMS.txt)
+**Скачать v0.1.1** · [Windows x64](https://github.com/EgorKorotaev/harness-bridge/releases/download/v0.1.1/Harness-Bridge-0.1.1-windows-x64.zip) · [Linux x86-64](https://github.com/EgorKorotaev/harness-bridge/releases/download/v0.1.1/Harness-Bridge-0.1.1-linux-x86_64.tar.gz) · [SHA-256](https://github.com/EgorKorotaev/harness-bridge/releases/download/v0.1.1/SHA256SUMS.txt)
 
 Достаточно одного настроенного клиента. Python уже в архиве. [Установка с помощью агента](#установка-с-помощью-агента) · [Первый диалог](#первый-диалог) · [Голосовые ответы](#голос)
 
@@ -61,18 +61,28 @@
 
 ## Голос
 
-[Agent Voice 0.2.0](https://github.com/EgorKorotaev/agent-voice) устанавливается отдельно. При первом запуске выберите найденную копию. Позднее доступны `voice auto`, `voice off` и `voice /полный/путь/к/agent-voice`. Синтез русской речи работает в отдельном процессе или через совместимый локальный сервис. Мост сам кодирует Ogg/Opus и отправляет ответ. Для входящих записей важна поддержка аудио моделью Codex. В OpenCode можно передать файл с текстовым пояснением. Автоматическая расшифровка зависит от клиента. При сбое синтеза придёт текст.
+[Agent Voice 0.2.1](https://github.com/EgorKorotaev/agent-voice) устанавливается отдельно. При первом запуске выберите найденную копию. Позднее доступны `voice auto`, `voice off` и `voice /полный/путь/к/agent-voice`. Синтез русской речи работает в отдельном процессе или через совместимый локальный сервис. Мост сам кодирует Ogg/Opus и отправляет ответ. Для входящих записей важна поддержка аудио моделью Codex. В OpenCode можно передать файл с текстовым пояснением. Автоматическая расшифровка зависит от клиента. При сбое синтеза придёт текст.
+
+## Обновление с 0.1.0
+
+Выпуски с пометкой Preview устанавливаются вручную. Остановите мост и распакуйте проверенный архив 0.1.1 в новую папку. Запустите мост под тем же пользователем с прежним каталогом данных. Если подключали MCP, перед переносом отключите его старым запускателем и включите новым. Сохраните прежнюю папку до проверки.
+
+При обновлении на месте через указатель `current` старый файл `mcp_entry.py` остаётся в корне. Если в Windows путь содержит пробелы, скопируйте этот файл из нового проверенного ZIP вместо оригинала 0.1.0, предварительно сохранив свою копию. Перезапустите MCP-клиент.
 
 ## Из исходников
+
+Код Python находится в `src/harness_bridge/`, трей Windows — в `src/tray/`, тесты — в `tests/`, сборщик — в `scripts/`. Для запуска из исходников используйте Python 3.13.
+
+Если обновляете Git-копию с 0.1.0, остановите приёмник и установите пакет в прежнее окружение через `uv pip install -e .`. Если ранее подключали MCP из этой копии, перерегистрируйте его с помощью `mcp codex off` и `mcp codex on` или соответствующих команд для `opencode`. Для установки из архива этот шаг не нужен.
 
 Установите [uv](https://docs.astral.sh/uv/) под своей учётной записью. В чистой копии репозитория выполните следующие команды.
 
 ```sh
 uv venv --python 3.13
-uv pip install -r requirements.txt
+uv pip install -e .
 ```
 
-Используйте обычный файл запуска или выполните `.venv/bin/python cli.py start` в Linux и `.venv\Scripts\python.exe cli.py start` в Windows. Тем же интерпретатором выполните `-m unittest discover` для проверки или `build_release.py` для сборки. [Инструкция по сборке](NOTICES.md).
+Используйте обычный файл запуска или выполните `.venv/bin/python -m harness_bridge start` в Linux и `.venv\Scripts\python.exe -m harness_bridge start` в Windows. Тем же интерпретатором выполните `-m unittest discover` для проверки или `scripts/build_release.py` для сборки. [Инструкция по сборке](NOTICES.md).
 
 ## Совместимость и условия
 

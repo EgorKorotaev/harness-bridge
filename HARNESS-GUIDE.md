@@ -16,10 +16,10 @@
 
 ## Add an adapter in source
 
-Use a separate checkout with synthetic data. Start with [examples/echo.py](examples/echo.py). Echo is a teaching example and is absent from the default registry. To try it, copy the file to `echo.py` and append this registration to [drivers.py](drivers.py).
+Use a separate checkout with synthetic data. Start with [examples/echo.py](examples/echo.py). Echo is a teaching example and is absent from the default registry. To try it, copy the file to `src/harness_bridge/echo.py` and append this registration to [drivers.py](src/harness_bridge/drivers.py).
 
 ```python
-from echo import Echo
+from harness_bridge.echo import Echo
 
 ADAPTERS["echo"] = Echo()
 ```
@@ -38,7 +38,7 @@ Run `python -m unittest test_readers test_runtime test_paths` from the project e
 
 ## Translation / Перевод
 
-Keep the same keys and named placeholders in [ru.json](locales/ru.json) and [en.json](locales/en.json). Run `python i18n.py` and `python -m unittest test_languages`. Localize interface labels and help text at the point where they are created. Leave raw agent responses, filenames, project titles, command names and program arguments untouched.
+Keep the same keys and named placeholders in [ru.json](src/harness_bridge/locales/ru.json) and [en.json](src/harness_bridge/locales/en.json). Run `python -m harness_bridge.i18n` and `python -m unittest tests.test_languages`. Localize interface labels and help text at the point where they are created. Leave raw agent responses, filenames, project titles, command names and program arguments untouched.
 
 В обоих файлах языка должны совпадать ключи и имена параметров. После правок проверьте ручной выбор и автоматический режим, перезапуск, длинные подписи и узкий экран. Особое внимание уделите тому, что происходит с ответами модели и пользовательскими названиями на другом языке.
 

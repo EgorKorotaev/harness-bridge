@@ -4,9 +4,9 @@ The [GPL-3.0-only](LICENSE) license covers Harness Bridge. Distribute matching s
 
 ## Build
 
-Use an x86-64 [uv-managed CPython](https://docs.astral.sh/uv/concepts/python-versions/) 3.13 environment prepared according to the README. Run `python build_release.py` from this environment on each target OS. On Windows install Rust and Cargo for the optional tray. The project includes Cargo.lock and requirements.txt. Builds copy the runtime from the selected interpreter. The build performs an isolated startup check before creating an archive and SHA-256 digest in dist.
+Use an x86-64 [uv-managed CPython](https://docs.astral.sh/uv/concepts/python-versions/) 3.13 environment prepared according to the README. Run `python scripts/build_release.py` from this environment on each target OS. On Windows install Rust and Cargo for the optional tray. The project includes src/tray/Cargo.lock and pyproject.toml. Builds copy the runtime from the selected interpreter. The build performs an isolated startup check before creating an archive and SHA-256 digest in dist.
 
-Для сборки запустите `build_release.py` из окружения Python 3.13, установленного через uv. Сборка выполняется отдельно на каждой ОС. В Windows потребуется Cargo для трея. Архивы включают Python и библиотеки моста. Клиенты, модели, Telegram-токен и Agent Voice в поставку не входят.
+Для сборки запустите `scripts/build_release.py` из окружения Python 3.13, установленного через uv. Сборка выполняется отдельно на каждой ОС. В Windows потребуется Cargo для трея. Архивы включают Python и библиотеки моста. Клиенты, модели, Telegram-токен и Agent Voice в поставку не входят.
 
 ## Components
 
