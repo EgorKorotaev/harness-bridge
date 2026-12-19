@@ -4,7 +4,7 @@
 
 [![Preview v0.1.1](https://img.shields.io/badge/preview-v0.1.1-725AC1)](https://github.com/EgorKorotaev/harness-bridge/releases/tag/v0.1.1)
 [![Telegram](https://img.shields.io/badge/Telegram-private_chat-168DCA?logo=telegram&logoColor=white)](https://t.me/BotFather)
-[![GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-298355)](LICENSE)
+[![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-red)](LICENSE)
 
 Начните задачу в Codex или OpenCode за компьютером и продолжайте её с телефона. Одному личному боту Telegram можно поручить несколько проектов. Ответьте на сообщение нужного диалога, чтобы продолжить именно его.
 
@@ -88,7 +88,7 @@ uv pip install -e .
 
 При разработке использовались Windows x64, Ubuntu x86-64 под WSL, Codex CLI 0.177.1 и 0.169.0, OpenCode 2.5.0. API клиентов могут меняться. В проверенной схеме OpenCode нет подтверждённого статуса цели. Для закрепления карточек Codex нужны разрешения Telegram. Review остаётся экспериментальным. [Границы проверки](NOTICES.md).
 
-Код распространяется под [GPL-3.0-only](LICENSE). Разрешено личное и коммерческое использование. Мы выбрали эту лицензию, чтобы получатели распространяемых изменений тоже могли изучать, дорабатывать и передавать программу на тех же условиях. У сторонних компонентов свои лицензии.
+[MITNC-1.0](LICENSE) даёт права на условиях MIT с исключением для Anthropic и связанных с ней лиц по разделу 2. Ранее выпущенные версии сохраняют прежние условия. У сторонних компонентов свои лицензии.
 
 ## Благодарности
 

@@ -4,7 +4,7 @@
 
 [![Preview v0.1.1](https://img.shields.io/badge/preview-v0.1.1-725AC1)](https://github.com/EgorKorotaev/harness-bridge/releases/tag/v0.1.1)
 [![Telegram](https://img.shields.io/badge/Telegram-private_chat-168DCA?logo=telegram&logoColor=white)](https://t.me/BotFather)
-[![GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-298355)](LICENSE)
+[![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-red)](LICENSE)
 
 Start work in Codex or OpenCode on your computer and pick it up in Telegram. One private bot can follow several projects. Reply to a message to continue that exact session.
 
@@ -88,7 +88,7 @@ Use the launcher above or run `.venv/bin/python -m harness_bridge start` on Linu
 
 Development checks used Windows x64, Ubuntu x86-64 under WSL, Codex CLI 0.177.1 and 0.169.0, and OpenCode 2.5.0. Client APIs may change. OpenCode does not expose a confirmed goal status in the tested schema. Codex goal cards depend on Telegram pin permissions. Review is experimental. See [test boundaries](NOTICES.md).
 
-The source is licensed under [GPL-3.0-only](LICENSE). Personal and commercial use are permitted. We chose this license so recipients of distributed modifications can inspect, modify and share them on the same terms. Third-party components retain their own licenses.
+[MITNC-1.0](LICENSE) grants MIT-style permissions subject to the exclusion of Anthropic and related parties defined in Section 2. Earlier releases retain their original terms. Third-party components retain their own licenses.
 
 ## Acknowledgments
 

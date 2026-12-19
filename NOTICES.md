@@ -1,6 +1,6 @@
 # Build and test notes · Сборка и проверки
 
-The [GPL-3.0-only](LICENSE) license covers Harness Bridge. Distribute matching source, build scripts and these notices with the binaries. The release packages use the same source revision on both platforms. Third-party components retain their own licenses.
+[MITNC-1.0](LICENSE) grants MIT-style permissions subject to the exclusion of Anthropic and related parties defined in Section 2. Earlier releases retain their original terms. Include the license and third-party notices when distributing builds. The release packages use the same source revision on both platforms. Third-party components retain their own licenses.
 
 ## Build
 

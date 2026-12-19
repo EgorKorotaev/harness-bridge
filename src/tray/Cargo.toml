@@ -1,7 +1,7 @@
 [package]
 name = "bridge-tray"
 version = "0.1.1"
-license = "GPL-3.0-only"
+license-file = "../../LICENSE"
 edition = "2021"
 
 [dependencies]
