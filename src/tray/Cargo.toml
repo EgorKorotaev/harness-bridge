@@ -1,6 +1,6 @@
 [package]
 name = "bridge-tray"
-version = "0.1.1"
+version = "0.1.2"
 license-file = "../../LICENSE"
 edition = "2021"
 

@@ -13,7 +13,7 @@ from harness_bridge.store import Store, singleton
 from harness_bridge.startup import Trail, language, local, terminal_color
 from harness_bridge.system_paths import DATA, WINDOWS
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 WARNING = {
     "ru": "Пока Harness Bridge работает, любой с доступом к твоему Telegram "
     "может давать агентам задачи в пределах выданных прав. "

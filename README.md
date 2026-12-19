@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md) · [Agent guide](HARNESS-GUIDE.md) · [Components and licenses](NOTICES.md)
 
-[![Preview v0.1.1](https://img.shields.io/badge/preview-v0.1.1-725AC1)](https://github.com/EgorKorotaev/harness-bridge/releases/tag/v0.1.1)
+[![Preview v0.1.2](https://img.shields.io/badge/preview-v0.1.2-725AC1)](https://github.com/EgorKorotaev/harness-bridge/releases/tag/v0.1.2)
 [![Telegram](https://img.shields.io/badge/Telegram-private_chat-168DCA?logo=telegram&logoColor=white)](https://t.me/BotFather)
 [![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-red)](LICENSE)
 
@@ -10,7 +10,7 @@ Start work in Codex or OpenCode on your computer and pick it up in Telegram. One
 
 ![Telegram · Harness Bridge · Codex + OpenCode](https://raw.githubusercontent.com/EgorKorotaev/harness-bridge/main/.github/route.svg)
 
-**Download v0.1.1** · [Windows x64](https://github.com/EgorKorotaev/harness-bridge/releases/download/v0.1.1/Harness-Bridge-0.1.1-windows-x64.zip) · [Linux x86-64](https://github.com/EgorKorotaev/harness-bridge/releases/download/v0.1.1/Harness-Bridge-0.1.1-linux-x86_64.tar.gz) · [SHA-256](https://github.com/EgorKorotaev/harness-bridge/releases/download/v0.1.1/SHA256SUMS.txt)
+**Download v0.1.2** · [Windows x64](https://github.com/EgorKorotaev/harness-bridge/releases/download/v0.1.2/Harness-Bridge-0.1.2-windows-x64.zip) · [Linux x86-64](https://github.com/EgorKorotaev/harness-bridge/releases/download/v0.1.2/Harness-Bridge-0.1.2-linux-x86_64.tar.gz) · [SHA-256](https://github.com/EgorKorotaev/harness-bridge/releases/download/v0.1.2/SHA256SUMS.txt)
 
 One configured client is enough. Python is bundled. [Ask an agent to install it](#ask-an-agent-to-set-it-up) · [First conversation](#first-conversation) · [Voice replies](#optional-speech)
 
@@ -43,7 +43,7 @@ The bot must be free of other receivers and webhooks. Existing conflicting menus
 
 ## First conversation
 
-**In development.** When Codex or OpenCode starts working on your message, the bot pins the original request. Reply to it to add context. Queued requests wait their turn. A question keeps the pin in place. The bot removes its pin after Telegram confirms the final reply, when the task stops or when you disconnect the session. Unpinning leaves the message in the chat. Active Codex goals have their own cards.
+**Active requests.** When Codex or OpenCode starts working on your message, the bot pins the original request. Reply to it to add context. Queued requests wait their turn. A question keeps the pin in place. The bot removes its pin after Telegram confirms the final reply, when the task stops or when you disconnect the session. Unpinning leaves the message in the chat. Active Codex goals have their own cards.
 
 - In Telegram open /new, select a client and check the folder, model and access. You can paste an absolute path in a reply to the folder picker. Confirm creation only after checking the displayed path. A draft can be reopened later. New conversations start with basic access.
 - Reply to the conversation card to start the first turn. Reply again to its result to keep working in the same session. A standalone message becomes a local note. Reply to a note with /chats to choose its recipient. Reply to the agent or your own request with /chats for conversation settings.
@@ -75,9 +75,9 @@ Delivery is restricted to the paired owner. Allow up to 32,768 text characters a
 
 Install [Agent Voice 0.2.1](https://github.com/EgorKorotaev/agent-voice) separately. Select it during setup or use `voice auto`, `voice off` or `voice /absolute/path/to/agent-voice`. The bridge can synthesize locally with the installed environment or use a compatible loopback service. It encodes Ogg/Opus and handles delivery itself. Speech synthesis is Russian. Input audio support depends on the selected Codex model. OpenCode can receive an audio file with a text instruction. Automatic transcription is not guaranteed. If synthesis fails, delivery falls back to text.
 
-## Upgrading from 0.1.0
+## Upgrading from a previous preview
 
-Install previews manually. Stop the bridge, extract the verified 0.1.1 package into a new folder and start it with the same user and data directory. If you enabled MCP, disable it using the old launcher before moving and enable it with the new one. Keep the previous folder until you verify the installation.
+Install previews manually. Stop the bridge, extract the verified 0.1.2 package into a new folder and start it with the same user and data directory. If you enabled MCP, disable it using the old launcher before moving and enable it with the new one. Keep the previous folder until you verify the installation.
 
 An in-place version switch via `current` retains the old root `mcp_entry.py`. For Windows paths containing spaces, back up that file and replace the unmodified 0.1.0 launcher with `mcp_entry.py` from the verified new ZIP. Restart your MCP client.
 
