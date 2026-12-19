@@ -136,6 +136,9 @@ def transmit(s, bot, row):
             return upload(bot, method, body, path)
         finally:
             path.unlink(missing_ok=True)
+    # Keep ordinary result routing, receipts and retention rules in the outbox.
+    if method == "sendMessage" and "rich_message" in body:
+        return bot.call("sendRichMessage", **body)
     return bot.call(method, **body)
 
 
@@ -234,6 +237,21 @@ def record_error(s, bot, row, e):
         return False
     body = json.loads(row["body"])
     route = json.loads(row["route"]) or {}
+    if (row["method"] == "sendMessage" and "rich_message" in body
+            and isinstance(e, Offline) and str(e) == "sendRichMessage HTTP 400"):
+        # A confirmed rejection is safe to replace. An ambiguous timeout never is.
+        from harness_bridge.rich_text import readable
+        from harness_bridge.output import pages
+        s.sql("update outbox set state='cancelled' where id=?", row["id"])
+        if row["id"] <= s.get("closed_outbox:" + route["sid"], 0):
+            return True
+        article = body["rich_message"]
+        parts = pages(readable(article), "", literal="html" in article)
+        for i, part in enumerate(parts):
+            page = dict(route, page_index=i, total=len(parts))
+            s.send("sendMessage", page, text=part, parse_mode="HTML", disable_notification=True)
+        s.event("rich_fallback", route["sid"], pages=len(parts))
+        return True
     if route.get("pin") or route.get("retiring_pin"):
         s.put("pin_error:" + route["sid"], row["method"])
         if row["method"] == "pinChatMessage":

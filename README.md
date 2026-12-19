@@ -61,6 +61,16 @@ Optional MCP tools expose notes, history and delivery to your client. Run `mcp c
 
 Data defaults to `%LOCALAPPDATA%\harness-bridge` or `$XDG_DATA_HOME/harness-bridge` (fallback `~/.local/share/harness-bridge`). Override with `HARNESS_BRIDGE_HOME`. The bridge keeps routing IDs, settings, notes and their files. Unconfirmed delivery may temporarily retain content. Outgoing file links must resolve inside the session project. Use `HARNESS_BRIDGE_EXCLUDE` for an additional case-insensitive regular expression excluding paths or text. Keep sensitive projects outside agent access.
 
+## Telegram articles
+
+Ask the agent to send you a separate article with a table and expandable details. Both the `notify` MCP description and the instructions for Telegram turns describe the available formats.
+
+- Use `kind=requested` with `format=rich_html` and an HTML fragment in `text` for headings, tables, links and `<details><summary>…</summary>…</details>`.
+- Use `kind=requested` with `format=rich_markdown` for Markdown tables, lists and code.
+- Omit `format` or use `text` for regular delivery. For a deferred article, set the format on the final call with the original `request_id`.
+
+Delivery is restricted to the paired owner. Allow up to 32,768 text characters and 500 blocks. Local paths in the text do not trigger uploads. A confirmed HTTP 400 triggers ordinary text pagination. The bridge never resends automatically after an uncertain delivery. Reconnect MCP if the client has cached an older tool description.
+
 ## Optional speech
 
 Install [Agent Voice 0.2.1](https://github.com/EgorKorotaev/agent-voice) separately. Select it during setup or use `voice auto`, `voice off` or `voice /absolute/path/to/agent-voice`. The bridge can synthesize locally with the installed environment or use a compatible loopback service. It encodes Ogg/Opus and handles delivery itself. Speech synthesis is Russian. Input audio support depends on the selected Codex model. OpenCode can receive an audio file with a text instruction. Automatic transcription is not guaranteed. If synthesis fails, delivery falls back to text.

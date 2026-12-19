@@ -155,6 +155,9 @@ def notify(s, row, tool, args):
             channels.set_channel(s, sid, enabled, anchor=args.get("boundary", "empty"))
         return enabled
     kind = args.get("kind", "requested")
+    from harness_bridge.rich_text import article_format
+
+    rich_format = article_format(args, s.get("owner"))
     from harness_bridge.store import uid
 
     request = args.get("request_id")
@@ -202,7 +205,7 @@ def notify(s, row, tool, args):
             json.dumps(dict(text="только текст", files=[])),
             s.now(),
         )
-        item = dict(app.job(ident), initiative=True, backfill=True)
+        item = dict(app.job(ident), initiative=True, backfill=True, rich_format=rich_format)
         app.deliver(item, safe(args["text"]), {}, True)
     else:
         ses = s.one("select * from sessions where sid=?", sid)

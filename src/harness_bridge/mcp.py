@@ -1,4 +1,5 @@
 import json, sys
+from harness_bridge.rich_text import DESCRIPTION, FORMATS
 from harness_bridge.cli import VERSION
 from harness_bridge.store import Store
 
@@ -21,8 +22,8 @@ TOOLS = {
         {"sid": "string", "page": "integer"},
     ),
     "notify": (
-        "Explicit one-off Telegram delivery only: requested + text. For an explicit future result call kind=defer, keep request_id, then requested with that request_id and final text once ready. No intermediate alerts. source_id may identify an already delivered result. No delegation.",
-        {"text": "string", "kind": "string", "request_id": "string", "source_id": "string"},
+        DESCRIPTION,
+        {"text": "string", "kind": "string", "request_id": "string", "source_id": "string", "format": "string"},
     ),
     "subscribe": (
         "Switch this session to Telegram (true) or PC (false) only on explicit owner handoff. Never for one-time notification.",
@@ -60,7 +61,11 @@ def handle(req):
                     description=d,
                     inputSchema=dict(
                         type="object",
-                        properties={key: dict(type=t) for key, t in fields.items()},
+                        properties={
+                            key: dict(type=t, enum=list(FORMATS), default="text")
+                            if k == "notify" and key == "format" else dict(type=t)
+                            for key, t in fields.items()
+                        },
                         additionalProperties=False,
                     ),
                 )

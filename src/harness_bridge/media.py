@@ -104,6 +104,9 @@ class Media(Access):
             finally:
                 db.db.close()
         if not body.get("native"):
+            from harness_bridge.rich_text import GUIDE
+
+            text += GUIDE
             text += "\nДля выдачи подготовленных файлов в Telegram используй Markdown-ссылки на файлы внутри проекта."
         files = []
         for item in items:

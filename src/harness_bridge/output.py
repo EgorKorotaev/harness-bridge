@@ -245,8 +245,12 @@ def fold_region(text, runs, start, end, fold):
     return lo, hi
 
 
-def pages(text, prefix, voice=False, compact=False, legacy=False):
-    plain, runs = spans(text)
+def pages(text, prefix, voice=False, compact=False, legacy=False, *, literal=False):
+    if literal:
+        plain = safe(text)
+        runs = [(0, len(plain), "")]
+    else:
+        plain, runs = spans(text)
     if not plain:
         return [prefix]
     positions = [0]

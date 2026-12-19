@@ -132,6 +132,12 @@ class Voice(Media):
             s.put("parent:" + rid, job["id"])
             if not s.get("result:" + job["id"]):
                 s.put("result:" + job["id"], True)
+        if job.get("rich_format"):
+            # One owner-requested post, without the regular session header or voice caption.
+            route = self.result_route(job)
+            route.update(page_index=0, total=1)
+            s.send("sendMessage", route, rich_message={job["rich_format"]: text})
+            return
         if job.get("compact") or job.get("snapshot"):
             mode = "text"
         if mode == "voice" and speech:
