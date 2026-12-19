@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md) · [Agent guide](HARNESS-GUIDE.md) · [Components and licenses](NOTICES.md)
 
-[![Preview v0.1.2](https://img.shields.io/badge/preview-v0.1.2-725AC1)](https://github.com/EgorKorotaev/harness-bridge/releases/tag/v0.1.2)
+[![Release v0.1.2](https://img.shields.io/badge/release-v0.1.2-278354)](https://github.com/EgorKorotaev/harness-bridge/releases/tag/v0.1.2)
 [![Telegram](https://img.shields.io/badge/Telegram-private_chat-168DCA?logo=telegram&logoColor=white)](https://t.me/BotFather)
 [![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-red)](LICENSE)
 
@@ -75,9 +75,11 @@ Delivery is restricted to the paired owner. Allow up to 32,768 text characters a
 
 Install [Agent Voice 0.2.1](https://github.com/EgorKorotaev/agent-voice) separately. Select it during setup or use `voice auto`, `voice off` or `voice /absolute/path/to/agent-voice`. The bridge can synthesize locally with the installed environment or use a compatible loopback service. It encodes Ogg/Opus and handles delivery itself. Speech synthesis is Russian. Input audio support depends on the selected Codex model. OpenCode can receive an audio file with a text instruction. Automatic transcription is not guaranteed. If synthesis fails, delivery falls back to text.
 
-## Upgrading from a previous preview
+## Updating to 0.1.2
 
-Install previews manually. Stop the bridge, extract the verified 0.1.2 package into a new folder and start it with the same user and data directory. If you enabled MCP, disable it using the old launcher before moving and enable it with the new one. Keep the previous folder until you verify the installation.
+If you already installed 0.1.2, keep it. The release uses the same archives. If you installed 0.1.1 from an archive, choose **Update** when the bridge offers 0.1.2 in Telegram. The bridge checks GitHub once a day. It waits for your confirmation before downloading.
+
+To update manually, stop the bridge, extract the verified 0.1.2 package into a new folder and start it with the same user and data directory. If you enabled MCP, disable it using the old launcher before moving and enable it with the new one. Keep the previous folder until you verify the installation.
 
 An in-place version switch via `current` retains the old root `mcp_entry.py`. For Windows paths containing spaces, back up that file and replace the unmodified 0.1.0 launcher with `mcp_entry.py` from the verified new ZIP. Restart your MCP client.
 
